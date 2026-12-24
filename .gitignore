@@ -11,3 +11,10 @@ __pycache__/
 stderr.log
 iptocc_cache/
 db.sqlite3
+
+# Runtime state written by cron scripts and Passenger. These change while the app
+# runs, so they must stay untracked or the cPanel checkout is never clean.
+notify.txt
+cronlog.txt
+locationsrobot.txt
+tmp/

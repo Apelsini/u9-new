@@ -121,10 +121,16 @@ mkdir -p /home/uby/public_html/assets /home/uby/public_html/static /home/uby/pub
 cp -a /home/uby/website4/assets/. /home/uby/public_html/assets/
 
 cd /home/uby/website4
+mkdir -p tmp
+touch notify.txt cronlog.txt locationsrobot.txt
 python manage.py migrate
 python manage.py collectstatic --noinput
 python manage.py createsuperuser
 ```
+
+`notify.txt`, `cronlog.txt`, `locationsrobot.txt` and `tmp/` are runtime state: they are
+ignored by git and preserved across deploys (never created from the repository), so create
+them once on the server. The cron scripts expect them to exist.
 
 The new migrations (`authentication/0004...`, `polls/0007...`) are idempotent: they add only
 missing columns/table, so they work both on a fresh database and on the existing u9.by database.
@@ -176,6 +182,12 @@ With cPanel **Git Version Control** the tasks in `.cpanel.yml` copy the checkout
 `/home/uby/website4`, sync `assets` to `public_html/assets`, install requirements, run
 `migrate` and `collectstatic`, and touch `tmp/restart.txt` to restart Passenger.
 
+The rsync step uses `--delete`, so everything that lives only on the server is explicitly
+excluded and survives each deploy: `secrets.json`, `iptocc_cache/`, `stderr.log`,
+`db.sqlite3` and the runtime state files (`notify.txt`, `cronlog.txt`,
+`locationsrobot.txt`, `tmp/`). Never commit real data from these files; they are in
+`.gitignore`.
+
 Manual update:
 
 ```bash
@@ -207,6 +219,41 @@ shell before commands.
 | `IPT_OCC_CACHE_DIR` | `iptocc_cache/` in project root | RIR cache folder |
 
 ## 6. Troubleshooting
+
+* **cPanel shows `The system cannot deploy`** – this callout is generic: whenever the
+  cPanel-managed repository is not deployable, cPanel always lists the same requirements
+  ("A valid .cpanel.yml file exists", "No uncommitted changes exist on the checked-out
+  branch", "A checked-out branch or working tree exists"). The list does not say which one
+  failed. The `.cpanel.yml` in `main` is valid YAML and has the required
+  `deployment:` / `tasks:` structure, so the cause is almost always one of:
+  1. The cPanel repository is still on an old commit (click **Update from Remote** to pull
+     `main`), or is on a detached HEAD (check out `main`).
+  2. The cPanel repository has a dirty working tree – modified tracked files or untracked
+     files that are not ignored. cPanel's check runs `git status` in the repository
+     directory, so anything Python, cron or Passenger writes there blocks deployment.
+
+  Check and clean the repository directory over SSH (replace the path with the cPanel
+  clone path if it differs):
+
+  ```bash
+  cd /home/uby/website4_git
+  git branch --show-current                 # must print main; if empty: git checkout main
+  git status --short --untracked-files=all  # must print nothing before deploying
+  ```
+
+  If the status list is not empty, park the local changes (they are kept in the stash,
+  nothing is lost) or remove stray untracked files, then pull:
+
+  ```bash
+  git stash push --include-untracked -m "cpanel pre-deploy cleanup"
+  git pull --ff-only origin main
+  ```
+
+  Then click **Deploy HEAD Commit** in cPanel. Common untracked clutter in this project:
+  `__pycache__/` and `*.pyc` (covered by `.gitignore` since `ffd3036`), `iptocc_cache/`,
+  `db.sqlite3`, `secrets.json`, `stderr.log`, and the cron state files `notify.txt`,
+  `cronlog.txt`, `locationsrobot.txt`, `tmp/` (now untracked and ignored). If you ever
+  want to discard the stash: `git stash drop`.
 
 * **OpenBLAS / pthread error** – you are running `manage.py runserver` or something imports
   NumPy/pandas. Use the Passenger URL instead of `runserver`. Management commands work with the

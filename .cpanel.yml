@@ -8,7 +8,7 @@ deployment:
     - export DEPLOYPATH=/home/uby/website4/
     - export PUBLICHTML=/home/uby/public_html/
     - export VIRTUALENV=/home/uby/virtualenv/website4/3.10/
-    - /usr/bin/rsync -a --delete --exclude '.git' --exclude '__pycache__' --exclude '*.pyc' --exclude 'secrets.json' --exclude 'iptocc_cache' --exclude 'stderr.log' --exclude 'db.sqlite3' $SOURCE $DEPLOYPATH
+    - /usr/bin/rsync -a --delete --exclude '.git' --exclude '.idea' --exclude '__pycache__' --exclude '*.pyc' --exclude 'secrets.json' --exclude 'iptocc_cache' --exclude 'stderr.log' --exclude 'db.sqlite3' --exclude 'notify.txt' --exclude 'cronlog.txt' --exclude 'locationsrobot.txt' --exclude 'tmp' $SOURCE $DEPLOYPATH
     - /bin/mkdir -p $PUBLICHTML/assets $PUBLICHTML/static $PUBLICHTML/media $DEPLOYPATH/tmp
     - /bin/cp -a $DEPLOYPATH/assets/. $PUBLICHTML/assets/
     - $VIRTUALENV/bin/pip install -r $DEPLOYPATH/requirements.txt

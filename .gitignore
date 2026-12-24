@@ -3,6 +3,9 @@ secrets.json
 urls/secrets.json
 secret.py
 
+# Server-only codeword module (polls/usrhash.py). Never committed; excluded from the deploy sync.
+usrhash.py
+
 # Python bytecode
 __pycache__/
 *.py[cod]

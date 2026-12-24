@@ -80,6 +80,24 @@ Notes:
 * `SECRET_KEY` in `secrets.json` is the **customer upgrade codeword** checked on the
   "Upgrade to Customer" page. The Django signing key is `DJANGO_SECRET_KEY` (see section 5).
 
+### 2.2.1 Create `polls/usrhash.py`
+
+`polls/usrhash.py` (the profile hashcode / codeword module with `cypher`, `uncypher`,
+`codeword`, `uncodeword`) is **not in git** – it is listed in `.gitignore` and a fresh clone
+does not contain it. `authentication/views.py` imports it on every page, so the site fails
+with `ModuleNotFoundError: No module named 'polls.usrhash'` until the file exists in the
+application root. Create it there from your secure copy (keep it out of every commit):
+
+```bash
+cd ~/website4
+nano polls/usrhash.py     # paste the original module
+chmod 644 polls/usrhash.py
+```
+
+The rsync steps in `.cpanel.yml` and `deploy.sh` use `--exclude 'usrhash.py'`, so a deploy
+never copies over or deletes the file, and both stop early with a clear message if
+`/home/uby/website4/polls/usrhash.py` (or `secrets.json`) is missing.
+
 ### 2.3 Create the Python application
 
 cPanel -> **Setup Python App** -> **Create Application**:
@@ -183,22 +201,32 @@ With cPanel **Git Version Control** the tasks in `.cpanel.yml` copy the checkout
 `migrate` and `collectstatic`, and touch `tmp/restart.txt` to restart Passenger.
 
 The rsync step uses `--delete`, so everything that lives only on the server is explicitly
-excluded and survives each deploy: `secrets.json`, `iptocc_cache/`, `stderr.log`,
-`db.sqlite3` and the runtime state files (`notify.txt`, `cronlog.txt`,
+excluded and survives each deploy: `secrets.json`, `polls/usrhash.py`, `iptocc_cache/`,
+`stderr.log`, `db.sqlite3` and the runtime state files (`notify.txt`, `cronlog.txt`,
 `locationsrobot.txt`, `tmp/`). Never commit real data from these files; they are in
-`.gitignore`.
+`.gitignore`. The deploy stops before syncing when `polls/usrhash.py` or `secrets.json` is
+missing from `/home/uby/website4`.
 
-Manual update:
+### Deploy from the terminal
+
+`deploy.sh` in the repository root runs the same tasks as `.cpanel.yml` over SSH (or
+cPanel -> **Terminal**):
 
 ```bash
-cd /home/uby/website4
-git pull origin main
-source /home/uby/virtualenv/website4/3.10/bin/activate
-pip install -r requirements.txt
-python manage.py migrate
-python manage.py collectstatic --noinput
-touch tmp/restart.txt
+cd /home/uby/website4_git
+bash deploy.sh
 ```
+
+It pulls the checked-out branch, syncs the clone into `/home/uby/website4`, updates the public
+assets, installs requirements, runs `migrate` and `collectstatic`, and touches `tmp/restart.txt`.
+Options:
+
+* `SKIP_PULL=1 bash deploy.sh` – re-sync the commit that is already checked out.
+* `SOURCE=... DEPLOYPATH=... PUBLICHTML=... VIRTUALENV=... bash deploy.sh` – other paths.
+* `bash -x deploy.sh` – print every command while it runs.
+
+Keep the SSH session open until `Deployment finished.` is printed (or run it inside
+`screen`/`tmux`); closing the session can kill `collectstatic` halfway.
 
 ## 5. Environment variables
 
@@ -254,6 +282,43 @@ shell before commands.
   `db.sqlite3`, `secrets.json`, `stderr.log`, and the cron state files `notify.txt`,
   `cronlog.txt`, `locationsrobot.txt`, `tmp/` (now untracked and ignored). If you ever
   want to discard the stash: `git stash drop`.
+
+* **`The deployment that you triggered on … is in progress …` never finishes** – cPanel
+  allows one deployment per repository at a time. While a task runs, the button keeps showing
+  "in progress"; a stuck deployment is normally terminated after about 20 minutes. Over SSH
+  (or cPanel -> **Terminal**) read the deployment log to see where it stopped:
+
+  ```bash
+  ls -lt ~/.cpanel/logs/*git_deploy.log | head
+  tail -n 200 "$(ls -t ~/.cpanel/logs/*git_deploy.log | head -1)"
+  ```
+
+  Check for a still-running process and the deployment record:
+
+  ```bash
+  ps -eo pid,etime,cmd | grep -E 'git_deploy|rsync|pip|manage\.py|collectstatic' | grep -v grep
+  /usr/local/cpanel/bin/uapi VersionControlDeployment retrieve
+  ```
+
+  `retrieve` lists the deployments with their `deploy_id`, status and log path. If no process
+  is running and the record is still marked in progress, delete it to clear the state and
+  retry (or use `deploy.sh` from section 4 instead of the button):
+
+  ```bash
+  /usr/local/cpanel/bin/uapi VersionControlDeployment delete deploy_id=<id from retrieve>
+  ```
+
+  Where deployments usually stop:
+  1. A guard task (`/usr/bin/test -f $DEPLOYPATH/polls/usrhash.py` or `secrets.json`) – the
+     server-only file is missing in `/home/uby/website4` (section 2.2.1).
+  2. `pip install` – the log shows it waiting on the network. The task now uses
+     `--no-input --timeout 30 --retries 2`; if the host cannot reach PyPI, install the
+     requirements manually over SSH (section 2.4) and check the log again.
+  3. `manage.py migrate` – a database password or connection problem; the traceback is in the
+     same log.
+
+  The newest `~/.cpanel/logs/vc_*_git_deploy.log` contains the full command output and is safe
+  to share for diagnosis (it has paths, not passwords).
 
 * **OpenBLAS / pthread error** – you are running `manage.py runserver` or something imports
   NumPy/pandas. Use the Passenger URL instead of `runserver`. Management commands work with the

@@ -2,16 +2,20 @@
 # cPanel "Git Version Control" deployment tasks, run after each pull.
 # Paths assume the cPanel account is called "uby". If your account or virtualenv
 # path differs, change the exported values below (see DEPLOY_CPANEL.md).
+# polls/usrhash.py and secrets.json live only on the server: they are gitignored,
+# excluded from the rsync --delete sync below, and checked by the guard tasks first.
 deployment:
   tasks:
     - export SOURCE=/home/uby/website4_git/
     - export DEPLOYPATH=/home/uby/website4/
     - export PUBLICHTML=/home/uby/public_html/
     - export VIRTUALENV=/home/uby/virtualenv/website4/3.10/
-    - /usr/bin/rsync -a --delete --exclude '.git' --exclude '.idea' --exclude '__pycache__' --exclude '*.pyc' --exclude 'secrets.json' --exclude 'iptocc_cache' --exclude 'stderr.log' --exclude 'db.sqlite3' --exclude 'notify.txt' --exclude 'cronlog.txt' --exclude 'locationsrobot.txt' --exclude 'tmp' $SOURCE $DEPLOYPATH
+    - /usr/bin/test -f $DEPLOYPATH/polls/usrhash.py || { echo "Missing server-only $DEPLOYPATH/polls/usrhash.py - see DEPLOY_CPANEL.md 2.2.1"; exit 1; }
+    - /usr/bin/test -f $DEPLOYPATH/secrets.json || { echo "Missing server-only $DEPLOYPATH/secrets.json - see DEPLOY_CPANEL.md 2.2"; exit 1; }
+    - /usr/bin/rsync -a --delete --exclude '.git' --exclude '.idea' --exclude '__pycache__' --exclude '*.pyc' --exclude 'secrets.json' --exclude 'usrhash.py' --exclude 'iptocc_cache' --exclude 'stderr.log' --exclude 'db.sqlite3' --exclude 'notify.txt' --exclude 'cronlog.txt' --exclude 'locationsrobot.txt' --exclude 'tmp' $SOURCE $DEPLOYPATH
     - /bin/mkdir -p $PUBLICHTML/assets $PUBLICHTML/static $PUBLICHTML/media $DEPLOYPATH/tmp
     - /bin/cp -a $DEPLOYPATH/assets/. $PUBLICHTML/assets/
-    - $VIRTUALENV/bin/pip install -r $DEPLOYPATH/requirements.txt
+    - $VIRTUALENV/bin/pip install --no-input --disable-pip-version-check --timeout 30 --retries 2 -r $DEPLOYPATH/requirements.txt
     - $VIRTUALENV/bin/python $DEPLOYPATH/manage.py migrate --noinput
     - $VIRTUALENV/bin/python $DEPLOYPATH/manage.py collectstatic --noinput
     - /usr/bin/touch $DEPLOYPATH/tmp/restart.txt

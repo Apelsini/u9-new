@@ -1,8 +1,13 @@
+# Secrets - never commit real values (copy secrets.example.json to secrets.json on the server)
 secrets.json
-urls\secrets.json
+urls/secrets.json
 secret.py
-urls/secrets.json
-urls/secrets.json
-usrhash.py
-polls\usrhash.py
-polls/usrhash.py
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Local runtime data / logs / caches
+stderr.log
+iptocc_cache/
+db.sqlite3

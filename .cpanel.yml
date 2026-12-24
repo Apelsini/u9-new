@@ -1,7 +1,17 @@
 ---
+# cPanel "Git Version Control" deployment tasks, run after each pull.
+# Paths assume the cPanel account is called "uby". If your account or virtualenv
+# path differs, change the exported values below (see DEPLOY_CPANEL.md).
 deployment:
   tasks:
-    - export DEPLOYPATH=/home/uby/website4_git/
-    - export BOTTO=/home/uby/website4/
-    - /bin/cp -r /home/uby/website4_git/* /home/uby/website4/
-    - /bin/cp -r /home/uby/website4_git/assets/* /home/uby/public_html/assets/
+    - export SOURCE=/home/uby/website4_git/
+    - export DEPLOYPATH=/home/uby/website4/
+    - export PUBLICHTML=/home/uby/public_html/
+    - export VIRTUALENV=/home/uby/virtualenv/website4/3.10/
+    - /usr/bin/rsync -a --delete --exclude '.git' --exclude '__pycache__' --exclude '*.pyc' --exclude 'secrets.json' --exclude 'iptocc_cache' --exclude 'stderr.log' --exclude 'db.sqlite3' $SOURCE $DEPLOYPATH
+    - /bin/mkdir -p $PUBLICHTML/assets $PUBLICHTML/static $PUBLICHTML/media $DEPLOYPATH/tmp
+    - /bin/cp -a $DEPLOYPATH/assets/. $PUBLICHTML/assets/
+    - $VIRTUALENV/bin/pip install -r $DEPLOYPATH/requirements.txt
+    - $VIRTUALENV/bin/python $DEPLOYPATH/manage.py migrate --noinput
+    - $VIRTUALENV/bin/python $DEPLOYPATH/manage.py collectstatic --noinput
+    - /usr/bin/touch $DEPLOYPATH/tmp/restart.txt

@@ -1,4 +1,17 @@
 import os
+
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+
+# Keep BLAS/OpenMP single-threaded on shared cPanel hosting (see passenger_wsgi.py).
+for _thread_var in (
+    'OPENBLAS_NUM_THREADS',
+    'OMP_NUM_THREADS',
+    'MKL_NUM_THREADS',
+    'NUMEXPR_NUM_THREADS',
+    'VECLIB_MAXIMUM_THREADS',
+):
+    os.environ.setdefault(_thread_var, '1')
+
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "urls.settings")
 
 import django
@@ -119,7 +132,7 @@ def process_notifications():
                 if webrecord.polling_frequency == PF:   #polling frequency matches
                     if webrecord.notifycb:      #user asked to notify on response codes - then process
                         try:
-                            r = requests.get(webrecord.url)
+                            r = requests.get(webrecord.url, timeout=15)
                             rcode = r.status_code
                             msg1 = " U9.by Webchecker bot pinging the " + webrecord.url + " " + PFS
                             msg2 = " The last ping at " + str(starting_datetime) + " (UTC) returned response code " + str(
@@ -128,7 +141,7 @@ def process_notifications():
                                 profile.user.email) + " https://u9.by/a/webchecker/editdelete/" + str(webrecord.id)
                             msg = msg1 + msg2 + msg3
                         except requests.exceptions.MissingSchema:
-                            r = requests.get('https://'+webrecord.url)
+                            r = requests.get('https://'+webrecord.url, timeout=15)
                             rcode = r.status_code
                             msg1 = " U9.by Webchecker bot pinging the " + webrecord.url + " " + PFS
                             msg2 = " The last ping at " + str(starting_datetime) + " (UTC) returned response code " + str(

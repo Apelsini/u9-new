@@ -1,57 +1,55 @@
 import os
+
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+
+# Keep BLAS/OpenMP single-threaded on shared cPanel hosting (see passenger_wsgi.py).
+for _thread_var in (
+    'OPENBLAS_NUM_THREADS',
+    'OMP_NUM_THREADS',
+    'MKL_NUM_THREADS',
+    'NUMEXPR_NUM_THREADS',
+    'VECLIB_MAXIMUM_THREADS',
+):
+    os.environ.setdefault(_thread_var, '1')
+
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "urls.settings")
 
 import django
 django.setup()
 
-#from django.core.management import call_command
-
 import json
-from django.core.mail import send_mail
-from authentication.models import Profile
-from polls.models import Urlentry, Leads
-import requests
-import re
 from datetime import datetime
-from iptocc import get_country_code
+from iptocc import get_country_code, load_rir_databases
+from polls.models import Urlentry, Leads
 
 #every 2 minutes urlentry updating robot, that invokes the get_country_code to urlentry records
 # that have urlentry.location=="unrecognized"
-# the RIR databases loading time is about 1 minute
 # one location record update lasts around 0,5 second
 # that's why 250 records in 2 minutes is set up
 
 def setlocation(iptext):
     #invoke the slow get_country_code function
-    iploc="not found"
+    link = Leads.objects.filter(follower_fromwhere=iptext).order_by("-follow_date").first()
+    if link is not None and link.location not in ("", "unrecognized", "not found"):
+        return link.location
     try:
-        links = Leads.objects.filter(follower_fromwhere=iptext).order_by("-follow_date").get()
-        if links[0].location != "unrecognized":
-            iploc=links[0].location
-        else:
-            iploc = get_country_code(iptext)
-    except:
-        iploc="not found"
-    return iploc
+        return get_country_code(iptext)
+    except Exception:
+        return "not found"
 
 def setlocation_lazy(iptext):
     #doesn't invoke the slow get_country_code function
-    try:
-        links = Leads.objects.filter(follower_fromwhere=iptext).order_by("-follow_date").get()
-        if links[0].location!="unrecognized":
-            iploc=links[0].location
-    except:
-        iploc = "not found"
-    return iploc
+    link = Leads.objects.filter(follower_fromwhere=iptext).order_by("-follow_date").first()
+    if link is not None and link.location not in ("", "unrecognized", "not found"):
+        return link.location
+    return "not found"
 
 def setlocation_hard(iptext):
     #invoke the slow get_country_code function but doesn't copy by similar records
-    iploc="not found"
     try:
-        iploc = get_country_code(iptext)
-    except:
-        iploc="not found"
-    return iploc
+        return get_country_code(iptext)
+    except Exception:
+        return "not found"
 
 def process_notifications():
     starting_datetime = datetime.now()

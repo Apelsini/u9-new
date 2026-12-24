@@ -3,9 +3,20 @@
 import os
 import sys
 
+# Keep BLAS/OpenMP single-threaded on shared cPanel hosting (see passenger_wsgi.py).
+for _thread_var in (
+    'OPENBLAS_NUM_THREADS',
+    'OMP_NUM_THREADS',
+    'MKL_NUM_THREADS',
+    'NUMEXPR_NUM_THREADS',
+    'VECLIB_MAXIMUM_THREADS',
+):
+    os.environ.setdefault(_thread_var, '1')
+
 
 def main():
     """Run administrative tasks."""
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))
     os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'urls.settings')
     try:
         from django.core.management import execute_from_command_line

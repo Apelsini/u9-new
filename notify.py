@@ -1,5 +1,16 @@
 import os
-import time
+
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+
+# Keep BLAS/OpenMP single-threaded on shared cPanel hosting (see passenger_wsgi.py).
+for _thread_var in (
+    'OPENBLAS_NUM_THREADS',
+    'OMP_NUM_THREADS',
+    'MKL_NUM_THREADS',
+    'NUMEXPR_NUM_THREADS',
+    'VECLIB_MAXIMUM_THREADS',
+):
+    os.environ.setdefault(_thread_var, '1')
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "urls.settings")
 

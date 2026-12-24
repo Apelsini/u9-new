@@ -20,6 +20,7 @@ class UrlentryForm(ModelForm):
         super(UrlentryForm, self).__init__(*args, **kwargs)
         if hide_condition:
             self.fields['author'].widget = HiddenInput()
+            self.fields['author'].required = False
             self.fields['url_id'].widget = HiddenInput()
             self.fields['url_id'].required = False
             self.fields['url_text'].widget = TextInput()

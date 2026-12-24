@@ -1,4 +1,6 @@
-from django.shortcuts import render, redirect
+from django.shortcuts import render, redirect, get_object_or_404
+from django.core.exceptions import PermissionDenied
+from django.conf import settings
 import polls.usrhash
 from .forms import CreateUserForm, CheckCustomerForm, UserNotificationForm
 from django.contrib import messages
@@ -9,13 +11,12 @@ from django.utils.decorators import method_decorator
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import Group, User
 from .models import Profile, Custcode
-from polls.usrhash import cypher, uncypher, codeword, uncodeword
 from polls.models import Urlentry, Webrecords
 import json
 import os
 import re
 
-regex = "([A-Za-z0-9]+[.-_])*[A-Za-z0-9]+@[A-Za-z0-9-]+(\.[A-Z|a-z]{2,})+"
+regex = "([A-Za-z0-9]+[.-_])*[A-Za-z0-9]+@[A-Za-z0-9-]+(\\.[A-Z|a-z]{2,})+"
 # email check https://stackabuse.com/python-validate-email-address-with-regular-expressions-regex/
 
 def isValid(email):
@@ -26,21 +27,22 @@ def isValid(email):
 
 #import secrets from secrets.json file
 def get_secret(setting):
-    with open('secrets.json') as secrets_file:
-        secrets = json.load(secrets_file)
-   # """Get secret setting or fail with ImproperlyConfigured"""
     try:
-        return secrets[setting]
-    except:
-        pass
+        with open(os.path.join(settings.BASE_DIR, 'secrets.json'), encoding='utf-8') as secrets_file:
+            secrets = json.load(secrets_file)
+        return secrets.get(setting)
+    except (OSError, ValueError):
+        return None
 
 
 @login_required(login_url='auth:login')
 # @allowed_users(allowed_roles=['customer', 'admin'])
 def profile_page(request, pk):  #shows profile details
     messages = []
-    profile = Profile.objects.get(pk=pk)
-    group = Group.objects.filter(id=profile.user.id).all()
+    profile = get_object_or_404(Profile, pk=pk)
+    if request.user.pk != profile.user_id and not request.user.is_staff:
+        raise PermissionDenied
+    group = profile.user.groups.all()
     groupstring = 'User'
     hashcode=polls.usrhash.cypher(pk)
     if profile.user.is_staff:
@@ -70,7 +72,7 @@ def profile_page(request, pk):  #shows profile details
             profile.save()
             messages.append('Notification credentials for user '+str(profile.user)+' were successfully updated.')
         else:
-            messages.append(request, 'Notification credentials update error, please try again.')
+            messages.append('Notification credentials update error, please try again.')
         return render(request, 'authentication/profile.html', context={
                 'profile': Profile.objects.get(pk=pk),
                 'group': group,
@@ -94,16 +96,16 @@ def profile_page(request, pk):  #shows profile details
         form.fields['telegram2'].initial = profile.telegram2
         form.fields['telegram2chat_id'].initial = profile.telegram2chat_id
         if profile.telegram2cb:
-            form.fields['telegram2cb'].initial = telegram2cb
-        webrecordscount = 0
+            form.fields['telegram2cb'].initial = profile.telegram2cb
         webrecordscount = Webrecords.objects.all().filter(author=profile.user).count()
-        urlentrycount = 0
         urlentrycount = Urlentry.objects.all().filter(author=profile.user).count()
         locationslog = []
         if request.user.is_superuser:
-            with open('locationsrobot.txt', 'r') as file:
-                locationslog = file.readlines()
-                file.close()
+            try:
+                with open(os.path.join(settings.BASE_DIR, 'locationsrobot.txt'), 'r', encoding='utf-8', errors='replace') as file:
+                    locationslog = file.readlines()
+            except OSError:
+                locationslog = []
     return render(request, 'authentication/profile.html', context={
         'profile': Profile.objects.get(pk=pk),
         'group':group,
@@ -127,8 +129,11 @@ class UsersView(generic.ListView):  #this page is available only to admin and se
 @login_required(login_url='auth:login')
 def customers_page(request, pk): #this page is for granting access to is_staff variable
     groupstring = 'user'
-    profile = Profile.objects.get(pk=pk)
+    profile = get_object_or_404(Profile, pk=pk)
+    if request.user.pk != profile.user_id and not request.user.is_staff:
+        raise PermissionDenied
     user = profile.user
+    form = CheckCustomerForm()
     if request.method == "POST":
         if not request.user.is_superuser:
             form = CheckCustomerForm(request.POST)
@@ -138,7 +143,6 @@ def customers_page(request, pk): #this page is for granting access to is_staff v
                     if user.is_staff==False:
                         user.is_staff=True
                     user.save()
-                #Profile.objects.create(user=user).save()
                     messages.success(request, 'User was successfully addedd to Customers group')
                 else:
                     messages.error(request, 'Incorrect codeword, please try again')
@@ -147,13 +151,9 @@ def customers_page(request, pk): #this page is for granting access to is_staff v
             profile.user.save()
     else:
         if request.user.is_superuser:
-            user = User.objects.get(pk=pk)
             user.is_staff = not user.is_staff
             groupstring = 'user'
             user.save()
-        form = CheckCustomerForm()
-        if form.is_valid():
-            form.save()
     group = user.groups.all()  ### other places
     for grp in group:
         if str(grp).find('customer')>=0:

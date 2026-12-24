@@ -18,9 +18,8 @@ import time
 from datetime import datetime, date, timedelta
 from django.shortcuts import render
 from django.contrib.auth import get_user_model
-from polls.usrhash import cypher, uncypher, codeword, uncodeword
 from iptocc import get_country_code
-import pytz
+from django.conf import settings
 import json
 import os
 
@@ -32,26 +31,28 @@ def countme(iter):
     return count
 
 
+def is_customer(user_id):
+    return User.objects.filter(pk=user_id, is_staff=True).exists()
+
+
 def setlocation(iptext):
     #invoke the slow get_country_code function
     iploc="not found"
+    link = Leads.objects.filter(follower_fromwhere=iptext).order_by("-follow_date").first()
+    if link is not None and link.location not in ("", "unrecognized", "not found"):
+        return link.location
     try:
-        links = Leads.objects.filter(follower_fromwhere=iptext).order_by("-follow_date").get()
-        if links[0].location!="unrecognized":
-            iploc=links[0].location
-    except:
         iploc=get_country_code(iptext)
+    except Exception:
+        iploc="not found"
     return iploc
 
 def setlocation_lazy(iptext):
     #doesn't invoke the slow get_country_code function
-    try:
-        links = Leads.objects.filter(follower_fromwhere=iptext).order_by("-follow_date").get()
-        if links[0].location!="unrecognized":
-            iploc=links[0].location
-    except:
-        iploc = "not found"
-    return iploc
+    link = Leads.objects.filter(follower_fromwhere=iptext).order_by("-follow_date").first()
+    if link is not None and link.location not in ("", "unrecognized", "not found"):
+        return link.location
+    return "not found"
 
 # Create your views here.
 class IndexView(generic.ListView):    #Class-Based View
@@ -63,18 +64,32 @@ class IndexView(generic.ListView):    #Class-Based View
     paginate_by = 15
     #def get_queryset(self):
     #    return Urlentry.objects.filter(create_date__lte=timezone.now()).order_by('-create_date') #[:10]
+    ORDER_FIELDS = {
+        'create_date', '-create_date', 'url_short', '-url_short',
+        'url_id', '-url_id', 'datetime_available_from', '-datetime_available_from',
+    }
+
+    def _parse_filter_date(self, name, default_value):
+        value = self.request.GET.get(name, default_value)
+        try:
+            parsed = datetime.strptime(value, "%Y-%m-%d %H:%M")
+        except (TypeError, ValueError):
+            parsed = datetime.strptime(default_value, "%Y-%m-%d %H:%M")
+        return timezone.make_aware(parsed, timezone.get_current_timezone())
+
     def get_queryset(self):
         filter_url = self.request.GET.get('filter_url', '')
         all_users = get_user_model().objects.all()
         filter_authorcheck = self.request.GET.get('filter_author', '')
         filter_author = self.request.user  #deafult - existing user
 
-        #User.objects.get(username=self.request.GET.get('filter_author', self.request.user))
         datfromm = timezone.now().replace(year=2022).strftime("%Y-%m-%d %H:%M")
-        filter_datefrom =datetime.strptime(self.request.GET.get('filter_datefrom', datfromm),"%Y-%m-%d %H:%M")
+        filter_datefrom = self._parse_filter_date('filter_datefrom', datfromm)
         dattom = timezone.now().strftime("%Y-%m-%d %H:%M")
-        filter_dateto = datetime.strptime(self.request.GET.get('filter_dateto', dattom), "%Y-%m-%d %H:%M")
+        filter_dateto = self._parse_filter_date('filter_dateto', dattom)
         order = self.request.GET.get('orderby', '-create_date')
+        if order not in self.ORDER_FIELDS:
+            order = '-create_date'
         page = self.request.GET.get('page', 1)
         if self.request.user.is_superuser:    #is superuser
             if filter_authorcheck == '' or filter_authorcheck == ' ' or filter_authorcheck == '/':
@@ -113,16 +128,14 @@ class IndexView(generic.ListView):    #Class-Based View
     def get_context_data(self, **kwargs):
         context = super(IndexView, self).get_context_data(**kwargs)
         context['filter_url'] = self.request.GET.get('filter_url', '')
-        all_users = get_user_model().objects.all()
-
-        allusrss = all_users[1].username
-        context['filter_author'] = self.request.GET.get('filter_author', self.request.user.username)
+        context['filter_author'] = self.request.GET.get('filter_author', getattr(self.request.user, 'username', ''))
 
         datfrom = timezone.now().replace(year=2022).strftime("%Y-%m-%d %H:%M")
         context['filter_datefrom'] = self.request.GET.get('filter_datefrom', datfrom)
         datto = timezone.now().strftime("%Y-%m-%d %H:%M")
         context['filter_dateto'] = self.request.GET.get('filter_dateto', datto )
-        context['orderby'] = self.request.GET.get('orderby', '-create_date')
+        orderby = self.request.GET.get('orderby', '-create_date')
+        context['orderby'] = orderby if orderby in self.ORDER_FIELDS else '-create_date'
         if self.request.user.is_superuser:
             context['userlist'] = ''
         else:
@@ -136,7 +149,7 @@ class CreateUrlentry(generic.CreateView):
     template_name = 'polls/new_link.html'
     def form_valid(self, form):
         cd = form.cleaned_data
-        form.instance.create_date = timezone.now()
+        now = timezone.now()
         form.instance.author = self.request.user
         form.instance.url_id = countme(Urlentry.objects.all())
         if is_customer(self.request.user.id):
@@ -145,10 +158,10 @@ class CreateUrlentry(generic.CreateView):
             form.instance.url_short = Urlentry.num_to_sym_unregistered(form.instance.url_id)
         form.instance.snapshot = 'https://api.screenshotmachine.com?key=7a0150&url='+cd['url_text']+'&dimension=1024x768'
         form.instance.qr_code = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data='+cd['url_text']
-        self.urlentry = form.save()
-        form.instance.datetime_available_from = timezone.now()
-        form.instance.datetime_available_to = timezone.now()
+        form.instance.datetime_available_from = now
+        form.instance.datetime_available_to = now
         form.instance.partner_ads = ''
+        self.urlentry = form.save()
         return super().form_valid(form)
     def get_success_url(self):
         return reverse('polls:detail', args=(self.urlentry.id,))
@@ -166,7 +179,7 @@ class DetailView(generic.DetailView):
         context = super().get_context_data(**kwargs)
         obj = super().get_object()
         # Add in additional details
-        if len(obj.partner_ads)>0:
+        if obj.partner_ads:
             context["partner_ads_onoff"] = '✅ on'
         else:
             context["partner_ads_onoff"] = '❌ off'
@@ -310,96 +323,79 @@ class DeleteUrlentry(generic.DeleteView):
 #new function to get urlentries count with datefrom dateto
 def get_urlentry_count(request, pk, datefrom, dateto):
     # Convert date strings to datetime objects
-    date_from = datetime.strptime(datefrom, '%d-%m-%Y')
-    date_to = datetime.strptime(dateto, '%d-%m-%Y')
+    try:
+        date_from = datetime.strptime(datefrom, '%d-%m-%Y')
+        date_to = datetime.strptime(dateto, '%d-%m-%Y')
+    except ValueError:
+        return HttpResponse('[U9.by error message: dates should be in DD-MM-YYYY format]', status=400)
 
     # Check if dateto is greater than or equal to datefrom
     if date_to < date_from:
         return HttpResponse('[U9.by error message: dateto should be bigger or equal to datefrom]')
 
     # Filter UrlEntry objects by date range and primary key, and count their number
+    tz = timezone.get_current_timezone()
+    date_from = timezone.make_aware(date_from, tz)
+    date_to = timezone.make_aware(date_to + timedelta(days=1), tz)
     urlentry = get_object_or_404(Urlentry, pk=pk)
-    url_entries = urlentry.leads_set.filter(follow_date__range=(date_from, date_to))
+    url_entries = urlentry.leads_set.filter(follow_date__gte=date_from, follow_date__lt=date_to)
     count = url_entries.count()
 
     # Return the count as a http response
     return HttpResponse(f'{count}')
 
+def _snapshot_url(url_text):
+    return 'https://api.screenshotmachine.com?key=7a0150&url=' + url_text + '&dimension=1024x768'
+
+
+def _qr_code_url(url_text):
+    return 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' + url_text
+
+
 # create Url
 @login_required(login_url=reverse_lazy('auth:login'))
 def create_urls(request):
-    urlentry_formset = inlineformset_factory(Urlentry, Leads, fields=['follower_info'], extra=0)
-    formset = urlentry_formset()
     if request.method == "POST":
         urlentry_form = UrlentryForm(request.POST, hide_condition=True)
         if urlentry_form.is_valid():
             urlentry = urlentry_form.save(commit=False)
-            urlentry.create_date = timezone.now()
+            now = timezone.now()
+            urlentry.create_date = now
             urlentry.author = request.user
             urlentry.url_id = countme(Urlentry.objects.all())
-            urlentry.datetime_available_from = timezone.now()
-            urlentry.datetime_available_to = urlentry.datetime_available_from
+            urlentry.datetime_available_from = now
+            urlentry.datetime_available_to = now
             urlentry.partner_ads = ''
-            #urlentry.save()
             urlentry.url_short = Urlentry.num_to_sym_unregistered(urlentry.url_id)
             if request.user.is_staff:
                 urlentry.url_short = Urlentry.num_to_sym_registered(urlentry.url_id)
-            urlentry.snapshot = 'https://api.screenshotmachine.com?key=7a0150&url=' + str(urlentry_form[
-                'url_text'])[73:].rstrip('</textarea>') + '&dimension=1024x768'
-            urlentry.qr_code = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' + str(urlentry_form[
-                'url_text'])[73:].rstrip('</textarea>')
+            urlentry.snapshot = _snapshot_url(urlentry.url_text)
+            urlentry.qr_code = _qr_code_url(urlentry.url_text)
             urlentry.save()
-           ############
-
-            formset = urlentry_formset(request.POST, instance=urlentry)
-            if formset.is_valid():
-                formset.save()
-                return redirect('polls:detail', pk=urlentry.pk)
-    else:
-        urlentry_form = UrlentryForm(hide_condition=True)
-        formset = urlentry_formset()
-        return render(request, 'polls/new_link.html',{
-        'urlentry_form': urlentry_form,
-        'formset': formset
+            return redirect('polls:detail', pk=urlentry.pk)
+        return render(request, 'polls/new_link.html', {
+            'urlentry_form': urlentry_form,
         })
+    urlentry_form = UrlentryForm(hide_condition=True)
+    return render(request, 'polls/new_link.html', {
+        'urlentry_form': urlentry_form,
+    })
 
 @login_required(login_url=reverse_lazy('auth:login'))
 def update_urlentry(request, pk):
     urlentry = get_object_or_404(Urlentry, pk=pk)
-    urlentry_formset=inlineformset_factory(Urlentry, Leads, fields=[], extra=0)
-    #urlentry_formset = formset_factory(Urlentry)
-    formset=urlentry_formset(request.POST, instance=urlentry)
-    #, fields=['url_text', 'partner_ads', 'qr_code', 'snapshot',
-    #'datetime_available_from', 'datetime_available_to', 'follower_info',
-    #'url_text', 'url_short', 'author', 'url_id', 'create_date', 'datetime_available_to',
-    #'partner_ads', 'qr_code', 'snapshot'])
+    if request.user != urlentry.author and not request.user.is_staff:
+        return HttpResponse('You are not allowed to see this page!', status=403)
     if request.method == "POST":
         urlentry_form = UrlentryForm(request.POST, instance=urlentry, limited_condition=True)
         if urlentry_form.is_valid():
             urlentry = urlentry_form.save(commit=False)
-            urlentry.snapshot = 'https://api.screenshotmachine.com?key=7a0150&url=' + str(urlentry_form[
-                'url_text'])[73:].rstrip('</textarea>') + '&dimension=1024x768'
-            urlentry.qr_code = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' + str(urlentry_form[
-                'url_text'])[73:].rstrip('</textarea>')
+            urlentry.snapshot = _snapshot_url(urlentry.url_text)
+            urlentry.qr_code = _qr_code_url(urlentry.url_text)
             urlentry.save()
         else:
             messages.error(request, urlentry_form.errors)
-        redirect('polls:detail', pk=urlentry.pk)
-        #else:
-         #   messages.error(request, urlentry_form.error)
-    else:
-        urlentry_form = UrlentryForm(instance=urlentry)
-        formset = urlentry_formset(instance=urlentry)
-        #datfromm = urlentry.datetime_available_from.strftime("%Y-%m-%d %H:%M")
-        #urlentry_form.fields['datetime_available_from'] = datetime.strptime(datfromm, "%Y-%m-%d %H:%M")
-        #dattomm = urlentry.datetime_available_to.strftime("%Y-%m-%d %H:%M")
-        #urlentry_form.fields['datetime_available_to'] = datetime.strptime(dattomm, "%Y-%m-%d %H:%M")
-        redirect('polls:detail', pk=urlentry.pk)
-    #         render(request, 'polls/question_choices.html',{
-    #    'question_form': urlentry_form,
-    #    'formset': formset
-    # })
-    return     redirect('polls:detail', pk=urlentry.pk)
+    return redirect('polls:detail', pk=urlentry.pk)
 
 
 # view to process short links like  localhost:8000/addb
@@ -413,22 +409,17 @@ def add_lead_and_redirect(request, hash):
     urlentry = get_object_or_404(Urlentry, url_short=hash)
     d = urlentry.datetime_available_from
     datefromdig = int(time.mktime(d.timetuple())) * 1000
-    fol_info=''
     dateto = urlentry.datetime_available_to.strftime("%Y-%m-%d %H:%M")
     datefrom = urlentry.datetime_available_from.strftime("%Y-%m-%d %H:%M")
-    try:
-        if request.META['HTTP_REFERER']!=None:
-            fol_info = request.META['HTTP_REFERER']
-    except:
-        pass
-    if request.META['HTTP_HOST']!=None:
+    fol_info = request.META.get('HTTP_REFERER') or ''
+    if request.META.get('HTTP_HOST'):
         fol_info = request.META['HTTP_HOST']
+    remote_addr = request.META.get('REMOTE_ADDR', '')
     Leads(urlentry=urlentry,
           follower_info=fol_info,
-          follower_os_info = request.headers.get('User-Agent'),
-          follower_fromwhere = request.META['REMOTE_ADDR'],
-          location=setlocation_lazy(request.META['REMOTE_ADDR'])).save() # standard analytics
-    render(request, 'polls/matomo.html', {})
+          follower_os_info=request.headers.get('User-Agent') or '',
+          follower_fromwhere=remote_addr,
+          location=setlocation_lazy(remote_addr)).save() # standard analytics
     if urlentry.datetime_available_from != urlentry.datetime_available_to:
         #if there is need for redirection to 'premiere.html' or 'deprecated.html'
         if urlentry.datetime_available_from > timezone.now() and urlentry.datetime_available_to > timezone.now():
@@ -460,10 +451,12 @@ def add_lead_and_redirect(request, hash):
 @login_required(login_url=reverse_lazy('auth:login'))
 def webchecker(request):
     webrecords = Webrecords.objects.all().filter(author=request.user).order_by('pk')
-    script_dir = os.path.dirname(os.path.realpath(__file__))  # <-- absolute dir the script is in
-    abs_file_path = os.path.join(script_dir, '..', 'cronlog.txt')  #going one level up
-    with open(abs_file_path, 'r') as file:
-        lines = file.readlines()
+    abs_file_path = os.path.join(settings.BASE_DIR, 'cronlog.txt')
+    try:
+        with open(abs_file_path, 'r', encoding='utf-8', errors='replace') as file:
+            lines = file.readlines()
+    except OSError:
+        lines = []
     pattern_html = 'polls/webcheck.html'
     return render(request, pattern_html, {  # usual immediate redirection
         'webrecords': webrecords,
@@ -514,52 +507,45 @@ def webchecker_add(request):
 @login_required(login_url=reverse_lazy('auth:login'))
 def webchecker_editdelete(request, pk):
     pattern_html = 'polls/webcheck_editdelete.html'
+    webrecord = get_object_or_404(Webrecords, author=request.user, pk=pk)
     if request.method == "POST":
         form = WebrecordsForm(request.POST)
         if form.is_valid():
-            webrecord = Webrecords.objects.all().filter(author=request.user,pk=pk).get()
             cd = form.cleaned_data
-            if webrecord:
-                webrecord.websites = 'U9'
-                webrecord.url = cd['url']
-                webrecord.polling_frequency = cd['polling_frequency'][0:2]
-                webrecord.notifycb = cd['notifycb']
-                webrecord.code100cb = cd['code100cb']
-                webrecord.code200cb = cd['code200cb']
-                webrecord.code300cb = cd['code300cb']
-                webrecord.code400cb = cd['code400cb']
-                webrecord.code500cb = cd['code500cb']
-                webrecord.save()
-                return redirect('polls:webchecker')
+            webrecord.websites = 'U9'
+            webrecord.url = cd['url']
+            webrecord.polling_frequency = cd['polling_frequency'][0:2]
+            webrecord.notifycb = cd['notifycb']
+            webrecord.code100cb = cd['code100cb']
+            webrecord.code200cb = cd['code200cb']
+            webrecord.code300cb = cd['code300cb']
+            webrecord.code400cb = cd['code400cb']
+            webrecord.code500cb = cd['code500cb']
+            webrecord.save()
+            return redirect('polls:webchecker')
+        messages.error(request, form.errors)
     else:
-        webrecord = Webrecords.objects.all().filter(author=request.user,pk=pk).get()
-        if webrecord:
-            form = WebrecordsForm()
-            form.fields['url'].initial = webrecord.url
-            form.fields['polling_frequency'].initial = webrecord.polling_frequency
-            form.fields['notifycb'].initial = webrecord.notifycb
-            form.fields['code100cb'].initial = webrecord.code100cb
-            form.fields['code200cb'].initial = webrecord.code200cb
-            form.fields['code300cb'].initial = webrecord.code300cb
-            form.fields['code400cb'].initial = webrecord.code400cb
-            form.fields['code500cb'].initial = webrecord.code500cb
-        else:
-            form = WebrecordsForm()
-            return redirect('polls:webcheckeradd')
-        return render(request, pattern_html, {  # usual immediate redirection
+        form = WebrecordsForm()
+        form.fields['url'].initial = webrecord.url
+        form.fields['polling_frequency'].initial = webrecord.polling_frequency
+        form.fields['notifycb'].initial = webrecord.notifycb
+        form.fields['code100cb'].initial = webrecord.code100cb
+        form.fields['code200cb'].initial = webrecord.code200cb
+        form.fields['code300cb'].initial = webrecord.code300cb
+        form.fields['code400cb'].initial = webrecord.code400cb
+        form.fields['code500cb'].initial = webrecord.code500cb
+    return render(request, pattern_html, {
         'form': form,
-        'webrecord' : webrecord,
-        })
+        'webrecord': webrecord,
+    })
 
 # edit or delete Webchecker record
 @login_required(login_url=reverse_lazy('auth:login'))
 def webchecker_delete(request, pk):
-    webrecord = Webrecords.objects.all().filter(author=request.user,pk=pk).get()
+    webrecord = Webrecords.objects.filter(author=request.user, pk=pk).first()
     if webrecord:
         webrecord.delete()
         messages.error(request, 'webrecord deleted successfully')
-        return redirect('polls:webchecker')
     else:
         messages.error(request, 'WARNING! Failure when deleting the webrecord. It may be not existing under your account.')
-        return redirect('polls:webchecker')
     return redirect('polls:webchecker')

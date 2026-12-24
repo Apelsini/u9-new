@@ -12,7 +12,6 @@
                     {% csrf_token %}
                         <fieldset>
                             {{ urlentry_form.as_p }}
-                            {{ formset.as_p }}
                             <input type="submit" class="btn btn-danger" value="Submit Link">
                         </fieldset>
                     </form>

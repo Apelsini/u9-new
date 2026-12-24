@@ -16,31 +16,59 @@ from pathlib import Path
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-#import secrets from secrets.json file
-def get_secret(setting):
-    with open('secrets.json') as secrets_file:
-        secrets = json.load(secrets_file)
-   # """Get secret setting or fail with ImproperlyConfigured"""
+
+# Secrets live in secrets.json (not committed to git) or in environment variables.
+# A missing or broken secrets.json must not crash the whole site on import.
+def _load_secrets():
+    secrets_path = Path(os.environ.get('SECRETS_FILE', BASE_DIR / 'secrets.json'))
     try:
-        return secrets[setting]
-    except:
-        pass
+        with open(secrets_path, encoding='utf-8') as secrets_file:
+            data = json.load(secrets_file)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+SECRETS = _load_secrets()
+
+
+def get_secret(setting, default=None):
+    """Return a value from secrets.json (environment variables are checked by callers)."""
+    return SECRETS.get(setting, default)
+
+
+def _env_flag(name, default=False):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ('1', 'true', 'yes', 'on')
+
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/3.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-xi8mtgi9r*ty!h%3z(fv6sj%dzovu0kfya)rvmmf%7kh70pj98'
+SECRET_KEY = (
+    os.environ.get('DJANGO_SECRET_KEY')
+    or get_secret('DJANGO_SECRET_KEY')
+    or 'django-insecure-xi8mtgi9r*ty!h%3z(fv6sj%dzovu0kfya)rvmmf%7kh70pj98'
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = bool(int(os.environ.get('DEBUG', '1')))
+# Debug output is OFF by default; set DEBUG=1 in the environment for local development.
+DEBUG = _env_flag('DEBUG', False)
 
-ALLOWED_HOSTS = ['u9.by', '127.0.0.1:8000', '127.0.0.1', 'www.u9.by']
+ALLOWED_HOSTS = ['u9.by', 'www.u9.by', '127.0.0.1', 'localhost']
 #additional config through environmental variables
-ALLOWED_HOSTS_ENV = os.environ.get('ALLOWED_HOSTS', 
-'127.0.0.1,localhost,test.u9.by, u9.by, www.u9.by')
+ALLOWED_HOSTS_ENV = os.environ.get(
+    'ALLOWED_HOSTS',
+    '127.0.0.1,localhost,test.u9.by,preclass.u9.by,www.preclass.u9.by,u9.by,www.u9.by',
+)
 if ALLOWED_HOSTS_ENV:
-    ALLOWED_HOSTS.extend(ALLOWED_HOSTS_ENV.split(','))
+    for host in ALLOWED_HOSTS_ENV.split(','):
+        host = host.strip()
+        if host and host not in ALLOWED_HOSTS:
+            ALLOWED_HOSTS.append(host)
 
 # Application definition
 
@@ -52,7 +80,6 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     # our apps
-   # 'urls.polls',   # Django 1.8
     'polls.apps.PollsConfig',
     'authentication.apps.AuthenticationConfig',
 ]
@@ -91,23 +118,28 @@ WSGI_APPLICATION = 'urls.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/3.2/ref/settings/#databases
 
-db_password_secret =  get_secret('DB_PASSWORDDEF')
+db_password_secret = get_secret('DB_PASSWORDDEF')
 email_secret = get_secret('EMAIL_NOTIFY')
 emailpass_secret = get_secret('EMAIL_PASSWORD')
 
-DATABASES = {
-    # 'default': {
-    #     'ENGINE': 'django.db.backends.sqlite3',
-    #     'NAME': BASE_DIR / 'db.sqlite3',
-    # }
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': os.environ.get('DB_NAME', 'uby_urls'),
-        'USER': os.environ.get('DB_USER', 'uby_postgres'),
-        'PASSWORD': os.environ.get('DB_PASSWORD', db_password_secret),
-        'HOST': os.environ.get('DB_HOST', 'localhost'),
+if os.environ.get('DB_ENGINE', 'django.db.backends.postgresql').endswith('sqlite3'):
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': os.environ.get('DB_NAME', str(BASE_DIR / 'db.sqlite3')),
+        }
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': os.environ.get('DB_NAME', 'uby_urls'),
+            'USER': os.environ.get('DB_USER', 'uby_postgres'),
+            'PASSWORD': os.environ.get('DB_PASSWORD', db_password_secret),
+            'HOST': os.environ.get('DB_HOST', 'localhost'),
+            'PORT': os.environ.get('DB_PORT', ''),
+        }
+    }
 
 
 # Password validation
@@ -138,8 +170,6 @@ TIME_ZONE = 'UTC'
 
 USE_I18N = True
 
-USE_L10N = True
-
 USE_TZ = True
 
 
@@ -147,10 +177,13 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/3.2/howto/static-files/
 
 STATIC_URL = '/static/'
-STATICFILES_DIRS = [BASE_DIR / 'assets',]
-STATIC_ROOT = os.environ.get('STATIC_ROOT', '/home/uby/public_html/static')
+STATICFILES_DIRS = [BASE_DIR / 'assets', BASE_DIR / 'static']
+# cPanel serves files from public_html; override PUBLIC_HTML/STATIC_ROOT/MEDIA_ROOT
+# when the account username is not "uby".
+PUBLIC_HTML = Path(os.environ.get('PUBLIC_HTML', '/home/uby/public_html'))
+STATIC_ROOT = os.environ.get('STATIC_ROOT', str(PUBLIC_HTML / 'static'))
 MEDIA_URL = '/media/'
-MEDIA_ROOT = '/home/uby/public_html/media'
+MEDIA_ROOT = os.environ.get('MEDIA_ROOT', str(PUBLIC_HTML / 'media'))
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/3.2/ref/settings/#default-auto-field
@@ -160,24 +193,13 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # stmp email configuration
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = 'mail.u9.by'
-EMAIL_PORT = 465
-#EMAIL_USE_TLS = False
+EMAIL_HOST = os.environ.get('EMAIL_HOST', 'mail.u9.by')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '465'))
 EMAIL_USE_SSL = True
 EMAIL_TIMEOUT = 100
-EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', email_secret)
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', email_secret) or ''
 SERVER_EMAIL = DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
-EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', emailpass_secret)
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', emailpass_secret) or ''
 
-# imap email config
-#EMAIL_BACKEND = 'django_imap_backend.ImapBackend'
-#EMAIL_IMAP_SECRETS = [
-#    {
-#        'HOST': 'mail.u9.by',
-#        'PORT': 993,  # default 143 and for SSL 993
-#        'USER': email_secret,
-#        'PASSWORD': emailpass_secret,
-#        'MAILBOX': 'u9mails',  # Created if not exists
-#       'SSL': True  # Default
-#    }
-#]
+# When the site is behind Apache/Passenger over HTTPS, trust its forwarded protocol header.
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')

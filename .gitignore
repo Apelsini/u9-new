@@ -3,6 +3,9 @@ secrets.json
 urls/secrets.json
 secret.py
 
+# Server-only codeword module (polls/usrhash.py). Never committed; excluded from the deploy sync.
+usrhash.py
+
 # Python bytecode
 __pycache__/
 *.py[cod]
@@ -11,3 +14,10 @@ __pycache__/
 stderr.log
 iptocc_cache/
 db.sqlite3
+
+# Runtime state written by cron scripts and Passenger. These change while the app
+# runs, so they must stay untracked or the cPanel checkout is never clean.
+notify.txt
+cronlog.txt
+locationsrobot.txt
+tmp/

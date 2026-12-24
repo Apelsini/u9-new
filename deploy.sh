@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Terminal deployment for the cPanel host. Mirrors the tasks in .cpanel.yml so the
+# site can be updated over SSH or cPanel -> Terminal when "Deploy HEAD Commit"
+# is unavailable. Paths can be overridden with environment variables.
+set -euo pipefail
+
+SOURCE="${SOURCE:-/home/uby/website4_git/}"
+DEPLOYPATH="${DEPLOYPATH:-/home/uby/website4/}"
+PUBLICHTML="${PUBLICHTML:-/home/uby/public_html/}"
+VIRTUALENV="${VIRTUALENV:-/home/uby/virtualenv/website4/3.10/}"
+
+step() { printf '\n== %s ==\n' "$1"; }
+
+if [ "${SKIP_PULL:-0}" != "1" ]; then
+  step "Pulling the latest commit into $SOURCE"
+  git -C "$SOURCE" pull --ff-only
+fi
+
+for required in "$DEPLOYPATH/secrets.json" "$DEPLOYPATH/polls/usrhash.py"; do
+  if [ ! -f "$required" ]; then
+    printf 'Missing server-only file %s - see DEPLOY_CPANEL.md\n' "$required" >&2
+    exit 1
+  fi
+done
+
+step "Syncing $SOURCE -> $DEPLOYPATH"
+rsync -a --delete \
+  --exclude '.git' --exclude '.idea' --exclude '__pycache__' --exclude '*.pyc' \
+  --exclude 'secrets.json' --exclude 'usrhash.py' --exclude 'iptocc_cache' \
+  --exclude 'stderr.log' --exclude 'db.sqlite3' --exclude 'notify.txt' \
+  --exclude 'cronlog.txt' --exclude 'locationsrobot.txt' --exclude 'tmp' \
+  "$SOURCE" "$DEPLOYPATH"
+
+step "Updating public assets and directories"
+mkdir -p "$PUBLICHTML/assets" "$PUBLICHTML/static" "$PUBLICHTML/media" "$DEPLOYPATH/tmp"
+cp -a "$DEPLOYPATH/assets/." "$PUBLICHTML/assets/"
+
+step "Installing dependencies"
+"$VIRTUALENV/bin/pip" install --no-input --disable-pip-version-check --timeout 30 --retries 2 \
+  -r "$DEPLOYPATH/requirements.txt"
+
+step "Applying database migrations"
+"$VIRTUALENV/bin/python" "$DEPLOYPATH/manage.py" migrate --noinput
+
+step "Collecting static files"
+"$VIRTUALENV/bin/python" "$DEPLOYPATH/manage.py" collectstatic --noinput
+
+step "Restarting Passenger"
+touch "$DEPLOYPATH/tmp/restart.txt"
+
+printf '\nDeployment finished.\n'

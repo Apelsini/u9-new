@@ -1,82 +1,103 @@
-<span class="colortext"> <b>Please login or register to shorten links </b></span>  <br>  <br>
-<b> Advantages </b> <br>
-<div id="myCarousel" class="carousel slide" data-ride="carousel">
-  <!-- Indicators -->
-  <ol class="carousel-indicators">
-    <li data-target="#myCarousel" data-slide-to="0" class="active"></li>
-    <li data-target="#myCarousel" data-slide-to="1"></li>
-    <li data-target="#myCarousel" data-slide-to="2"></li>
-        <li data-target="#myCarousel" data-slide-to="3"></li>
-        <li data-target="#myCarousel" data-slide-to="4"></li>
-        <li data-target="#myCarousel" data-slide-to="5"></li>
-        <li data-target="#myCarousel" data-slide-to="6"></li>
-  </ol>
-
-  <!-- Wrapper for slides -->
-  <div class="carousel-inner">
-    <div class="item active" align="center">
-        <img src="https://u9.by/assets/slid1.jpg" alt="slide 1">
-  <div class="carousel-caption">
-    <h3>Short link format <b>u9.by/aBc7D</b></h3>
-    <p> From 4 to 5 characters in a shortened link after slash / </p>
-  </div>
+<div class="grid-12">
+    <div class="col-5">
+        <div class="note">
+            <h2>
+                <svg class="icon" aria-hidden="true"><use href="#i-sticky-note"></use></svg>
+                Demo desk
+            </h2>
+            <p>This workspace is filled with sample links so you can see the shape of it. Log in or register to snip your own links, track clicks and set premiere dates.</p>
+            <div class="btn-row">
+                <a class="btn btn--red btn--sm" href="{% url 'auth:login' %}">
+                    <svg class="icon" aria-hidden="true"><use href="#i-log-in"></use></svg>
+                    Log in
+                </a>
+                <a class="btn btn--sm" href="{% url 'auth:reg' %}">Register</a>
+            </div>
+        </div>
     </div>
-    <div class="item" align="center">
-        <img src="https://u9.by/assets/slid2.jpg" alt="slide 2">
-  <div class="carousel-caption">
-    <h3>Only human-readable characters</h3>
-    <p>The shortened link uses only characters a-z, A-Z, and the numbers 2 to 9</p>
-  </div>
+    <div class="col-7">
+        <p class="kicker">Sample links &middot; dummy data</p>
+        <ul class="link-list">
+            <li class="link-card">
+                <span class="link-card__num" aria-hidden="true">01</span>
+                <div class="link-card__main">
+                    <span class="link-card__short">
+                        <svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg>
+                        u9.by/aBc7
+                    </span>
+                    <p class="link-card__url">comiccamp.example/spring-release?utm_source=desk&amp;utm_campaign=launch</p>
+                    <p class="link-card__meta">
+                        <span class="chip">casey</span>
+                        <span class="chip chip--red">customer</span>
+                        <span class="chip chip--yellow">sample</span>
+                        <time>Mar 12, 2026</time>
+                    </p>
+                </div>
+            </li>
+            <li class="link-card">
+                <span class="link-card__num" aria-hidden="true">02</span>
+                <div class="link-card__main">
+                    <span class="link-card__short">
+                        <svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg>
+                        u9.by/K9m2p
+                    </span>
+                    <p class="link-card__url">github.com/u9by/desk-toolkit/releases/tag/v2.4.0</p>
+                    <p class="link-card__meta">
+                        <span class="chip">demo</span>
+                        <span class="chip chip--yellow">sample</span>
+                        <time>Apr 2, 2026</time>
+                    </p>
+                </div>
+            </li>
+            <li class="link-card">
+                <span class="link-card__num" aria-hidden="true">03</span>
+                <div class="link-card__main">
+                    <span class="link-card__short">
+                        <svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg>
+                        u9.by/xT4
+                    </span>
+                    <p class="link-card__url">docs.u9.by/webchecker/response-codes#notify</p>
+                    <p class="link-card__meta">
+                        <span class="chip">casey</span>
+                        <span class="chip chip--red">customer</span>
+                        <span class="chip chip--yellow">sample</span>
+                        <time>Apr 18, 2026</time>
+                    </p>
+                </div>
+            </li>
+        </ul>
     </div>
-    <div class="item" align="center">
-        <img src="https://u9.by/assets/slid3.jpg" alt="slide 3">
-  <div class="carousel-caption">
-    <h3>Statistics, widgets, QR code</h3>
-    <p>Exdended statistics, embeddable widgets for webpages, QR code generator</p>
-  </div>
-    </div>
-        <div class="item" align="center">
-        <img src="https://u9.by/assets/slid4.jpg" alt="slide 4">
-  <div class="carousel-caption">
-    <h3>Time limit for the link</h3>
-    <p>Customers can set end date for redirect</p>
-  </div>
-    </div>
-            <div class="item" align="center">
-        <img src="https://u9.by/assets/slid5.jpg" alt="slide 5">
-  <div class="carousel-caption">
-    <h3>Premiere countdown timer</h3>
-    <p>Customers can set start date for redirect with a countdown timer</p>
-  </div>
-    </div>
-                <div class="item" align="center">
-        <img src="https://u9.by/assets/slid6.jpg" alt="slide 6">
-  <div class="carousel-caption">
-    <h3>NEW FEATURE! Webchecker pings your websites</h3>
-    <p>Customers can check if their webpages are down, and receive notification to Telegram or Email</p>
-  </div>
-    </div>
-  </div>
-  <!-- Left and right controls -->
-  <a class="left carousel-control" href="#myCarousel" data-slide="prev">
-    <span class="glyphicon glyphicon-chevron-left"></span>
-    <span class="sr-only">Previous</span>
-  </a>
-  <a class="right carousel-control" href="#myCarousel" data-slide="next">
-    <span class="glyphicon glyphicon-chevron-right"></span>
-    <span class="sr-only">Next</span>
-  </a>
 </div>
-<br>
-<b>'Customer' users (by subscription*)</b><br>
-- Shorter link format <b>u9.by/aB7</b> up to 3 characters<br>
-- Extended browser and OS Information, what site or account did the user come from<br>
-- Embeddable screenshot of the site that the user goes to via the link<br>
-- Setting the date and time of the beginning / end of the availability of the link <br>
-- The ability to link ads to click on the link<br>
-- More than 5 records for Webchecker feature to ping websites
-<br><br>
-<i>*subscription is agreed with the administrator by email, <br> the cost is approximately two cups of coffee.<br> One
-    payment - registration forever.</i><br>
-<br>
-<br>
+
+<div class="grid-12">
+    <div class="col-6">
+        <div class="panel">
+            <h3 class="panel__title">
+                <svg class="icon" aria-hidden="true"><use href="#i-scissors"></use></svg>
+                On every free account
+            </h3>
+            <ul class="tick-list">
+                <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>Short links with 4&ndash;5 readable characters: a&ndash;z, A&ndash;Z and 2&ndash;9</li>
+                <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>QR code and click counter for each link</li>
+                <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>Statistics by date, location, browser, OS and device shell</li>
+                <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>Up to 5 websites watched by the Web Checker</li>
+            </ul>
+        </div>
+    </div>
+    <div class="col-6">
+        <div class="panel">
+            <h3 class="panel__title">
+                <svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>
+                Customer desk
+            </h3>
+            <ul class="tick-list">
+                <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>Shorter 3-character codes like u9.by/aB7</li>
+                <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>Site snapshot widget and embeddable click counters</li>
+                <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>Premiere countdown and deprecation date for a link</li>
+                <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>Partner ads block shown before the redirect</li>
+                <li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>Unlimited Web Checker records with Telegram and email alerts</li>
+            </ul>
+            <p class="hint">Customer status is arranged with the admin by email &mdash; roughly two cups of coffee, paid once, kept forever.</p>
+        </div>
+    </div>
+</div>

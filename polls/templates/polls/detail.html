@@ -1,318 +1,252 @@
 {% extends 'polls/base.html' %}
-{% block Title %}U9 {{ urlentry.url_short }} Detail{% endblock %}
-{% block Background %}
-<div class="h-200" style="background-image: url('https://u9.by/assets/mainback.jpg'); background-size: cover;">
-    {% endblock %}
-    {% block Body %}
-    <style>
-    navbar {
-        background-color: #34ebd2;
-        }
-    </style>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/2.1.3/jquery.min.js"></script>
-    <script src="https://cdn.rawgit.com/davidshimjs/qrcodejs/gh-pages/qrcode.min.js"></script>
-    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.5/css/bootstrap.min.css">
+{% load static %}
+{% block Title %}u9.by/{{ urlentry.url_short }} — link details{% endblock %}
 
-    <!-- Optional theme -->
-    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.5/css/bootstrap-theme.min.css">
-
-    <legend>Details</legend>
-    {% if form.errors %}
-    <p style="color: orangered">Got errors! {{ form.errors }}</p>
-    {% endif %}
-    {% for message in messages %}
-    <p style="color: orangered">{{ message }}</p>
-    {% endfor %}
-        <form action="{% url 'polls:update' urlentry.id %}" method="post">
-            {% csrf_token %}
-    <div class="d-flex flex-row align-content-start flex-wrap bd-highlight mb-3 justify-content-space-around">
-        <div class="p-2 justify-content-center col-md-3 mx-2 my-2 my-sm-3 my-lg-4 bd-highlight rounded" style="background-color: #EEF2F2;">
-            <p align="center"><legend><a href="https://u9.by/{{ urlentry.url_short }}">
-                u9.by/{{ urlentry.url_short }}
-            </a>
-            </legend>
-            </p>
-
-            <p align="center">
-            <div class="row">
-            <div class="w-50 mx-auto" id="qrcode"></div>
+{% block Body %}
+<section class="page-hero" style="--hero-img: url('{% static 'desk/img/tool-scissors.webp' %}');">
+    <div class="wrap page-hero__inner">
+        <span class="page-hero__icon" aria-hidden="true">
+            <svg class="icon" aria-hidden="true"><use href="#i-scissors"></use></svg>
+        </span>
+        <div>
+            <p class="kicker">Tool 01 &middot; Link Shortener &middot; link details</p>
+            <h1>u9.by/{{ urlentry.url_short }}</h1>
+            <p class="page-hero__lead">{{ urlentry.url_text|truncatechars:110 }}</p>
+            <div class="page-hero__actions">
+                <a class="btn btn--red" href="{% url 'polls:short' urlentry.url_short %}" target="_blank" rel="noopener">
+                    <svg class="icon" aria-hidden="true"><use href="#i-external-link"></use></svg>
+                    Open short link
+                </a>
+                {% if urlentry.author == request.user %}
+                <a class="btn" href="{% url 'polls:results' urlentry.id %}">
+                    <svg class="icon" aria-hidden="true"><use href="#i-bar-chart"></use></svg>
+                    Click statistics
+                </a>
+                {% endif %}
+                <a class="btn" href="{% url 'polls:index' %}#shortener">
+                    <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg>
+                    Back to links
+                </a>
             </div>
-            <script type="text/javascript">
-var qrcode = new QRCode(document.getElementById("qrcode"), {
-	text: "u9.by/{{ urlentry.url_short }}",
-	width: 100,
-	height: 100,
-    colorDark : "#000000",
-    colorLight : "#ffffff",
-    correctLevel : QRCode.CorrectLevel.H
-});
-            </script>
-            </p>
-
-            <br>
-            {% if urlentry.author == request.user %}
-            <p align="center"><button type="button" onclick="location.href='{% url 'polls:results' urlentry.id %}'"
-                    class="btn btn-danger">
-                Get clicks statistics
-            </button></p>
-            {% endif %}
-
         </div>
-            <div class="p-2 col-md-3 mx-2 my-2 my-sm-3 my-lg-4 bd-highlight rounded" style="background-color: #EEF2F2;">
-                <fieldset>
-                    <label><strong>Author: </strong></label>{{ urlentry.author }} <br>
-                    <input type="hidden" name="author" value="{{ request.user }}"/>
-                    <input type="hidden" name="url_id" value="{{ urlentry.url_id }}"/>
-                    <label><strong>Create date: </strong></label>{{ urlentry.create_date }} <br>
-                    <label><strong>URL: </strong>
-                        {% if urlentry.author == request.user %}
-                        <input type="text" name="url_text" id="url_text" value="{{ urlentry.url_text }}">
-                        {% endif %}
-                        <a href="{{ urlentry.url_text }}">Go!</a></label>
-                    <br>
-                    <input type="hidden" name="qr_code" value="{{ urlentry.qr_code }}"/>
-                    <input type="hidden" name="snapshot" value="{{ urlentry.snapshot }}"/>
-                    <label><strong>QR code to original link: </strong></label> <br>
-                    <p align="center">
-                    <img src="{{ urlentry.qr_code }}" width="100" height="100" alt="qr">
-                    </p>
+    </div>
+</section>
+
+<section class="paper-section paper-section--dots">
+    <div class="wrap">
+        {% if messages %}
+        {% for message in messages %}
+        <p class="flash flash--{{ message.tags|default:'info' }}">{{ message }}</p>
+        {% endfor %}
+        {% endif %}
+
+        <div class="grid-12">
+            <div class="col-4">
+                <div class="panel">
+                    <h2 class="panel__title">
+                        <svg class="icon" aria-hidden="true"><use href="#i-qr-code"></use></svg>
+                        Scan &amp; share
+                    </h2>
+                    <div class="qr-box">
+                        <img src="{{ urlentry.qr_code }}" width="150" height="150" alt="QR code for u9.by/{{ urlentry.url_short }}">
+                        <a class="qr-box__short" href="{% url 'polls:short' urlentry.url_short %}">u9.by/{{ urlentry.url_short }}</a>
+                        <button class="btn btn--sm" type="button" data-copy="https://u9.by/{{ urlentry.url_short }}">
+                            <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                            Copy short link
+                        </button>
+                    </div>
+                </div>
             </div>
 
-            {% if urlentry.author == request.user %}
-            <div class="p-2 col-md-5 mx-2 my-2 my-sm-3 my-lg-4 rounded bd-highlight" style="background-color: #EEF2F2;">
-
-                <legend>Widgets</legend>
-
-                <div class="accordion" id="accordionExample">
-                    <div class="accordion-item bg-info">
-                        <h2 class="accordion-header" id="headingOne" style="background-color: #34fbc2;">
-                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
-                                    data-bs-target="#collapseOne" aria-expanded="true" aria-controls="collapseOne">
-                                Clicks counter
-                            </button>
-                        </h2>
-                        <div id="collapseOne" class="accordion-collapse collapse" aria-labelledby="headingOne"
-                             data-bs-parent="#accordionExample">
-                            <div class="accordion-body">
-                                <b> Direct link: </b>
-                                <a href="{% url 'polls:get' urlentry.pk %}">https://u9.by{% url 'polls:get' urlentry.pk %}</a>
-                                <br><b> PHP: </b> <br>
-                                &lt;?php echo file_get_contents(&quot;https://u9.by/polls/{{ urlentry.pk }}/results/get&quot;);
-                                ?&gt;
-                                <br><b> JavaScript: </b>
-                                <br>
-                                &lt;div id=&quot;raz1&quot;&gt;&lt;/div&gt;
-                                &lt;script&gt;
-                                (function(){
-                                var http = new XMLHttpRequest();
-                                http.open('GET', 'https://u9.by/polls/{{ urlentry.pk }}/results/get');
-                                http.onreadystatechange = function () {
-                                if (this.readyState == 4 &amp;&amp; this.status == 200) {
-                                document.getElementById('raz1').innerHTML = this.responseText;
-                                }
-                                }
-                                http.send(null);
-                                })()
-                                &lt;/script&gt;
-                                <br> <br>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="accordion-item bg-info">
-                        <h2 class="accordion-header" id="headingTwo" style="background-color: #34fbc2;">
-                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
-                                    data-bs-target="#collapseTwo" aria-expanded="true" aria-controls="collapseTwo">
-                                Clicks counter with dates from and to
-                            </button>
-                        </h2>
-                        <div id="collapseTwo" class="accordion-collapse collapse" aria-labelledby="headingTwo"
-                             data-bs-parent="#accordionExample">
-                            <div class="accordion-body">
-                                <b> Direct link: </b>
-                                <a href="{% url 'polls:get' urlentry.pk %}/01-01-2022/01-01-2024/">https://u9.by{% url 'polls:get' urlentry.pk %}/01-01-2022/01-01-2024/</a>
-                                <br><b> PHP: </b> <br>
-                                &lt;?php echo file_get_contents(&quot;https://u9.by/polls/{{ urlentry.pk }}/results/get/01-01-2022/01-01-2024/&quot;);
-                                ?&gt;
-                                <br><b> JavaScript: </b>
-                                <br>
-                                &lt;div id=&quot;raz1&quot;&gt;&lt;/div&gt;
-                                &lt;script&gt;
-                                (function(){
-                                var http = new XMLHttpRequest();
-                                http.open('GET', 'https://u9.by/polls/{{ urlentry.pk }}/results/get/01-01-2022/01-01-2024/');
-                                http.onreadystatechange = function () {
-                                if (this.readyState == 4 &amp;&amp; this.status == 200) {
-                                document.getElementById('raz1').innerHTML = this.responseText;
-                                }
-                                }
-                                http.send(null);
-                                })()
-                                &lt;/script&gt;
-                                <br> <br>
-                            </div>
-                        </div>
+            <div class="col-8">
+                <div class="panel">
+                    <h2 class="panel__title">
+                        <svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg>
+                        Link card
+                    </h2>
+                    <dl class="kv">
+                        <dt>Target URL</dt>
+                        <dd><a href="{{ urlentry.url_text }}" target="_blank" rel="noopener noreferrer">{{ urlentry.url_text }}</a></dd>
+                        <dt>Author</dt>
+                        <dd>{{ urlentry.author }}{% if urlentry.author.is_staff %} <span class="chip chip--red">customer</span>{% endif %}</dd>
+                        <dt>Created / updated</dt>
+                        <dd>{{ urlentry.create_date|date:"M j, Y · H:i" }}</dd>
+                        <dt>Link ID</dt>
+                        <dd>#{{ urlentry.url_id }}</dd>
+                        {% if urlentry.partner_ads %}
+                        <dt>Partner ads</dt>
+                        <dd>{{ urlentry.partner_ads }}</dd>
+                        {% endif %}
+                    </dl>
+                    {% if urlentry.author == request.user %}
+                    <div class="btn-row">
+                        <a class="btn btn--sm" href="{% url 'polls:delete' urlentry.id %}">
+                            <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+                            Delete link
+                        </a>
                     </div>
                     {% endif %}
-                    {% if urlentry.author == request.user and request.user.is_staff %}
-                    <div class="accordion-item bg-info">
-                        <h2 class="accordion-header" id="headingThree" style="background-color: #34fbc2;">
-                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
-                                    data-bs-target="#collapseThree" aria-expanded="false" aria-controls="collapseThree">
-                                Short link with snapshot
-                            </button>
-                        </h2>
-                        <div id="collapseThree" class="accordion-collapse collapse" aria-labelledby="headingThree"
-                             data-bs-parent="#accordionExample">
-                            <div class="accordion-body">
-                                <b> HTML code: </b> <br>
-                                &lt;a href="https://u9.by/{{ urlentry.url_short }}">
-                                &lt;img src="{{ urlentry.snapshot }}" width="204" height="152" alt="snapshot">&lt;/a>
-                                <br> <br><b> Result: </b> <br>
-                                <a href="https://u9.by/{{ urlentry.url_short }}">
-                                    <img src="{{ urlentry.snapshot }}" width="204" height="152" alt="snapshot">
-                                </a>
+                </div>
+            </div>
+
+            {% if urlentry.author == request.user %}
+            <div class="col-12">
+                <div class="panel">
+                    <h2 class="panel__title">
+                        <svg class="icon" aria-hidden="true"><use href="#i-code"></use></svg>
+                        Embeddable widgets
+                    </h2>
+                    <p class="panel__sub">Paste one of these on your page to show how many clicks the link has collected.</p>
+
+                    <details class="fold">
+                        <summary>Clicks counter</summary>
+                        <div class="fold__body">
+                            <p><strong>Direct link:</strong> <a href="{% url 'polls:get' urlentry.pk %}">https://u9.by{% url 'polls:get' urlentry.pk %}</a></p>
+                            <p><strong>PHP:</strong></p>
+                            <pre class="code">&lt;?php echo file_get_contents("https://u9.by/polls/{{ urlentry.pk }}/results/get"); ?&gt;</pre>
+                            <p><strong>JavaScript:</strong></p>
+                            <pre class="code">&lt;div id="raz1"&gt;&lt;/div&gt;
+&lt;script&gt;
+(function(){
+  var http = new XMLHttpRequest();
+  http.open('GET', 'https://u9.by/polls/{{ urlentry.pk }}/results/get');
+  http.onreadystatechange = function () {
+    if (this.readyState == 4 &amp;&amp; this.status == 200) {
+      document.getElementById('raz1').innerHTML = this.responseText;
+    }
+  };
+  http.send(null);
+})();
+&lt;/script&gt;</pre>
+                        </div>
+                    </details>
+
+                    <details class="fold">
+                        <summary>Clicks counter with dates from and to</summary>
+                        <div class="fold__body">
+                            <p><strong>Direct link:</strong> <a href="{% url 'polls:get' urlentry.pk %}/01-01-2022/01-01-2024/">https://u9.by{% url 'polls:get' urlentry.pk %}/01-01-2022/01-01-2024/</a></p>
+                            <p><strong>PHP:</strong></p>
+                            <pre class="code">&lt;?php echo file_get_contents("https://u9.by/polls/{{ urlentry.pk }}/results/get/01-01-2022/01-01-2024/"); ?&gt;</pre>
+                            <p><strong>JavaScript:</strong></p>
+                            <pre class="code">&lt;div id="raz1"&gt;&lt;/div&gt;
+&lt;script&gt;
+(function(){
+  var http = new XMLHttpRequest();
+  http.open('GET', 'https://u9.by/polls/{{ urlentry.pk }}/results/get/01-01-2022/01-01-2024/');
+  http.onreadystatechange = function () {
+    if (this.readyState == 4 &amp;&amp; this.status == 200) {
+      document.getElementById('raz1').innerHTML = this.responseText;
+    }
+  };
+  http.send(null);
+})();
+&lt;/script&gt;</pre>
+                            <p class="hint">Dates are DD-MM-YYYY.</p>
+                        </div>
+                    </details>
+
+                    {% if request.user.is_staff %}
+                    <details class="fold">
+                        <summary>Short link with snapshot</summary>
+                        <div class="fold__body">
+                            <p><strong>HTML code:</strong></p>
+                            <pre class="code">&lt;a href="https://u9.by/{{ urlentry.url_short }}"&gt;
+  &lt;img src="{{ urlentry.snapshot }}" width="204" height="152" alt="snapshot"&gt;
+&lt;/a&gt;</pre>
+                            <p><strong>Result:</strong></p>
+                            <a href="{% url 'polls:short' urlentry.url_short %}">
+                                <img class="snapshot" src="{{ urlentry.snapshot }}" width="204" height="152" alt="Snapshot of {{ urlentry.url_text }}">
+                            </a>
+                        </div>
+                    </details>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if urlentry.author == request.user and request.user.is_staff %}
+            <div class="col-12">
+                <form action="{% url 'polls:update' urlentry.id %}" method="post" class="panel form-panel">
+                    {% csrf_token %}
+                    <input type="hidden" name="url_id" value="{{ urlentry.url_id }}"/>
+                    <input type="hidden" name="qr_code" value="{{ urlentry.qr_code }}"/>
+                    <input type="hidden" name="snapshot" value="{{ urlentry.snapshot }}"/>
+
+                    <h2 class="panel__title">
+                        <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+                        Customer section
+                    </h2>
+                    <p class="panel__sub">Customer-only tools: editable destination, snapshot, partner ads and the premiere / deprecation clock.</p>
+
+                    <div class="grid-12">
+                        <div class="col-6">
+                            <div class="field">
+                                <label for="url_text">Destination URL</label>
+                                <input type="text" name="url_text" id="url_text" value="{{ urlentry.url_text }}" required>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="field">
+                                <label for="partner_ads">Partner ads frame URL</label>
+                                <input type="text" name="partner_ads" id="partner_ads" value="{{ urlentry.partner_ads }}" placeholder="https://partner.example/banner.png">
+                                <p class="hint">Leave blank to delete the partner block and switch to a direct redirect. Web pages and single images are allowed; not every site opens inside a frame, so images are safer.</p>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="field">
+                                <span class="field__label">Snapshot of the destination</span>
+                                <img class="snapshot" src="{{ urlentry.snapshot }}" width="204" height="152" alt="Snapshot of {{ urlentry.url_text }}">
+                                <p><a href="{{ urlentry.snapshot }}" target="_blank" rel="noopener">See the snapshot in full size</a></p>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="field">
+                                <span class="field__label">Partner ads preview</span>
+                                {% if urlentry.partner_ads %}
+                                <img class="snapshot" src="https://api.screenshotmachine.com?key=7a0150&amp;url={{ urlentry.partner_ads }}&amp;dimension=1024x768" width="204" height="152" alt="Preview of the partner ads frame">
+                                {% else %}
+                                <p class="hint">No partner ads attached &mdash; short link redirects straight to the destination.</p>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="field">
+                                <label for="datetime_available_from">Link available from</label>
+                                <input type="datetime-local" id="datetime_available_from" name="datetime_available_from" value="{{ urlentry.datetime_available_from|date:'Y-m-d\TH:i' }}">
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="field">
+                                <label for="datetime_available_to">Link available to</label>
+                                <input type="datetime-local" id="datetime_available_to" name="datetime_available_to" value="{{ urlentry.datetime_available_to|date:'Y-m-d\TH:i' }}">
                             </div>
                         </div>
                     </div>
-                </div>
 
-                {% endif %}
+                    <p class="hint">Set &ldquo;from&rdquo; and &ldquo;to&rdquo; to the same moment for an always-on link. A future &ldquo;from&rdquo; shows the premiere countdown; a past &ldquo;to&rdquo; retires the link.</p>
 
-            </div>
-    </div>
-    {% if urlentry.author == request.user %}
-    {% if request.user.is_staff %}
-             <div class="col-md-12 rounded bd-highlight" style="background-color: #EEF2F2;">
-    <legend><h2>Customer section</h2></legend>
+                    <dl class="kv">
+                        <dt>Partner ads</dt>
+                        <dd>{{ partner_ads_onoff }}</dd>
+                        <dt>Premiere / deprecated function</dt>
+                        <dd>{{ premiere_outdated_onoff }}</dd>
+                        <dt>Server time (UTC)</dt>
+                        <dd>{{ today }}</dd>
+                        <dt>Premiere / deprecated mode</dt>
+                        <dd>{{ premiere_outdated_mode }}</dd>
+                    </dl>
 
-                 <div class="col-md-6" >
-    <label><strong>Snapshot of original website: </strong></label> <br>
-    <img src="{{ urlentry.snapshot }}" width="204" height="152" alt="snapshot"><br>
-                   <b> <a href={{ urlentry.snapshot }}>See in full size</a></b>
-                     <br> <br>
-                  </div>
-                 <div class="col-md-6" >
-    <label><strong>Partner ads: </strong>
-        <input type="text" name="partner_ads" id="partner_ads" value="{{ urlentry.partner_ads }}">
-        <img src="https://api.screenshotmachine.com?key=7a0150&url={{ urlentry.partner_ads }}&dimension=1024x768" width="204" height="152" alt="snapshot">
-    </label>
-                     <div class="alert alert-info">
-                        <strong></strong> Leave the 'Partner ads' field blank to delete the partner ads block and switch to direct redirection when clicking the short link.
-                    <br>
-                         <strong>Only links to webpages (https://u9.by/) and links to single pictures (https://u9.by/assets/u9l_sm.png) are allowed.</strong>
-                         <br>Note that not all websites are ready to be opened inside the frame, so, better use pictures option.
-                     </div>
-                 </div>
-                  <div class="col-md-12" >
-
-    <div>
-        <legend>Link premiere / deprecated function: </legend>
-<br>
-            <div class='col-md-6'>
-                <div class="form-group">
-                    link available from:
-           <div class="form-group">
-            <div class="control-group required">
-                <div class="controls">
-      <input type="text" id="datetime_available_from" class="form-control input-datetimepicker" name="datetime_available_from" data-toggle="datetimepicker" data-target="#datetime_available_from" value="{{ urlentry.datetime_available_from|date:"Y-m-j G:i" }}"/>
-<script type="text/javascript">
-         $(function () {
-             $('#datetime_available_from').datetimepicker({
-                 format:'YYYY-MM-DD HH:mm',
-             });
-         });
-      </script>
+                    <div class="form-actions">
+                        <button class="btn btn--red" type="submit">
+                            <svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>
+                            Update link
+                        </button>
+                        <a class="btn btn--ghost" href="{% url 'polls:index' %}#shortener">Back to links</a>
                     </div>
-                </div>
+                </form>
             </div>
-                    </div>
-                </div>
-
-            <div class='col-md-6'>
-                <div class="form-group">
-                    Link available to:
-                               <div class="form-group">
-            <div class="control-group required">
-                <div class="controls">
-      <input type="text" id="datetime_available_to" class="form-control input-datetimepicker" name="datetime_available_to" data-toggle="datetimepicker" data-target="#datetime_available_to" value="{{ urlentry.datetime_available_to|date:"Y-m-j G:i" }}"/>
-<script type="text/javascript">
-         $(function () {
-             $('#datetime_available_to').datetimepicker({
-                 format:'YYYY-MM-DD HH:mm'
-             });
-         });
-      </script>
-                    </div>
-                </div>
-            </div>
-                </div>
-            </div>
-
-
-    </div>
-    <div class='col-md-12'>
-        <div class="alert alert-info">
-                   Select <strong>equal date and time</strong> in 'from:' and 'to:' fields to switch to direct redirection when clicking the short link
+            {% endif %}
         </div>
-                <div class="alert alert-warning">
-                    <table class="table">
-                        <tr>
-                    <td align="right"><strong>Partner ads: </strong></td>
-                            <td align="left">{{ partner_ads_onoff }}</td>
-                            </tr>
-                        <tr>
-                <td align="right"><strong>Link premiere / deprecated function: </strong></td>
-                            <td align="left">{{ premiere_outdated_onoff }}</td>
-                            </tr>
-               <td align="right"><strong>Server's time is UTC. Now it is: </strong></td>
-                            <td align="left">{{ today }}</td>
-                         <tr>
-                <td align="right"><strong>Link premiere / deprecated mode: </strong></td>
-                            <td align="left">{{ premiere_outdated_mode }}</td>
-                         </tr>
-                 </table>
-                </div>
     </div>
-        <script type="text/javascript">
-   $(document).ready(function () {
-       $('#datetime_available_from').datetimepicker({
-                 defaultDate: "{{ urlentry.datetime_available_from }}"
-             });
-       $('#datetime_available_to').datetimepicker({
-   useCurrent: false //Important! See issue #1075
-   });
-       $("#datetime_available_from").on("dp.change", function (e) {
-           $('#datetime_available_to').data("DateTimePicker").minDate(e.date);
-       });
-       $("#datetime_available_to").on("dp.change", function (e) {
-           $('#datetime_available_from').data("DateTimePicker").maxDate(e.date);
-       });
-   });
-
-        </script>
-<br><br>
-    </div>
-
-        {% endif %} {% endif %}
-<br><br>
-{% if urlentry.author == request.user and request.user.is_staff %}
-      <div class="row">
-          <br>
-          <div class="col-md-3">
-            <br>
-              <input type="submit" class="btn btn-danger" value="Update Link">
-            <br>
-          </div>
-          <br><br>
-      </div>
- <br><br>
- </fieldset>
-        </form>
-        {% endif %}
-</div>
- <br><br>
-            </div>
-
-   <br>        <br>
-
-        {% endblock %}
+</section>
+{% endblock %}

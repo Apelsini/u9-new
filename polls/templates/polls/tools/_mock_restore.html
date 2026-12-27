@@ -1,0 +1,36 @@
+{% load static %}
+<div class="mock-restore__pair">
+    <figure>
+        <div class="mock-restore__img mock-restore__img--before" style="background-image: url('{% static 'desk/img/tool-brush.webp' %}');" role="img" aria-label="Black and white noisy scan of the sample illustration"></div>
+        <figcaption>Before &middot; B&amp;W scan + noise</figcaption>
+    </figure>
+    <figure>
+        <div class="mock-restore__img" style="background-image: url('{% static 'desk/img/tool-brush.webp' %}');" role="img" aria-label="Restored colour version of the same sample illustration"></div>
+        <figcaption>After &middot; denoised, colour, &times;2</figcaption>
+    </figure>
+</div>
+
+<dl class="mock-sliders">
+    <div>
+        <dt>Denoise</dt>
+        <dd>
+            <span class="progress" aria-hidden="true"><span style="width: 64%"></span></span>
+            <span>64%</span>
+        </dd>
+    </div>
+    <div>
+        <dt>Upscale</dt>
+        <dd>
+            <span class="progress progress--blue" aria-hidden="true"><span style="width: 100%"></span></span>
+            <span>&times;2</span>
+        </dd>
+    </div>
+    <div>
+        <dt>Colourise</dt>
+        <dd>
+            <span class="progress progress--yellow" aria-hidden="true"><span style="width: 48%"></span></span>
+            <span>48%</span>
+        </dd>
+    </div>
+</dl>
+<p class="mock-foot">Dummy sliders &middot; the &ldquo;before&rdquo; side is the same picture with a grayscale filter</p>

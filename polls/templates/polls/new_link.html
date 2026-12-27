@@ -1,23 +1,45 @@
 {% extends 'polls/base.html' %}
-{% block Title %}U9 New Link{% endblock %}
-{% block Background %}
-<div class="vh-100" style="background-image: url('https://u9.by/assets/mainback.jpg'); background-size: cover;">
-    {% endblock %}
+{% load static %}
+{% block Title %}New link — U9 Link Shortener{% endblock %}
+
 {% block Body %}
-    <div class="container mt-5">
-        <div class="row d-flex justify-content-left">
-            <div class="col-md-12 rounded text-dark">
-                <legend>Add New Link</legend>
-                     <form action="" method="post" >
-                    {% csrf_token %}
-                        <fieldset>
-                            {{ urlentry_form.as_p }}
-                            <input type="submit" class="btn btn-danger" value="Submit Link">
-                        </fieldset>
-                    </form>
-            </div>
+<section class="page-hero" style="--hero-img: url('{% static 'desk/img/tool-scissors.webp' %}');">
+    <div class="wrap page-hero__inner">
+        <span class="page-hero__icon" aria-hidden="true">
+            <svg class="icon" aria-hidden="true"><use href="#i-scissors"></use></svg>
+        </span>
+        <div>
+            <p class="kicker">Tool 01 &middot; Link Shortener</p>
+            <h1>Add a new link</h1>
+            <p class="page-hero__lead">Paste the long address &mdash; the scissors trim it to u9.by/xxxx and create a QR code, a snapshot and a click counter automatically.</p>
         </div>
     </div>
-     <br><br>
-{% endblock %}
+</section>
 
+<section class="paper-section paper-section--dots">
+    <div class="wrap wrap--narrow">
+        <form class="panel form-panel" action="" method="post">
+            {% csrf_token %}
+            {% if urlentry_form.errors %}
+            <p class="flash flash--error" role="alert">{{ urlentry_form.errors }}</p>
+            {% endif %}
+            {% for hidden in urlentry_form.hidden_fields %}{{ hidden }}{% endfor %}
+
+            <div class="field">
+                <label for="{{ urlentry_form.url_text.id_for_label }}">Long URL</label>
+                {{ urlentry_form.url_text }}
+                {% if urlentry_form.url_text.errors %}<div class="errorlist">{{ urlentry_form.url_text.errors }}</div>{% endif %}
+                <p class="hint">Include https:// &mdash; for example https://example.com/releases/2026/spring?utm_source=desk</p>
+            </div>
+
+            <div class="form-actions">
+                <button class="btn btn--red" type="submit">
+                    <svg class="icon" aria-hidden="true"><use href="#i-scissors"></use></svg>
+                    Shorten it
+                </button>
+                <a class="btn btn--ghost" href="{% url 'polls:index' %}#shortener">Cancel</a>
+            </div>
+        </form>
+    </div>
+</section>
+{% endblock %}

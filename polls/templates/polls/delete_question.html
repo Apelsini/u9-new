@@ -1,31 +1,50 @@
 {% extends 'polls/base.html' %}
-{% block Title %}U9 {{ urlentry.url_short }}{% endblock %}{% block Background %}
-<div class="h-200" style="background-image: url('https://u9.by/assets/mainback.jpg'); background-size: cover;">
-    {% endblock %}
-{% block Body %}
+{% load static %}
+{% block Title %}Delete u9.by/{{ urlentry.url_short }} — U9{% endblock %}
 
-<style>
-   .colortext {
-     color: red; /* Красный цвет выделения */
-   }
-  </style>
-    <form action="" method="post" >
-        {% csrf_token %}
-        <fieldset>
-            <legend>Are you sure?</legend>
-            <p><b>Are you sure you want to delete link: </b>
-                <br>
-                <a href="{{ urlentry.url_text }}">{{ urlentry.url_text }}</a>
-                <br>
-                <b>Author: </b>{{ urlentry.author }} {% if urlentry.author.is_staff %} <span class="colortext">(customer)</span> {% endif%}
-                <br>
-                <b>Date created / last updated: </b>{{ urlentry.create_date }}
-                <br>
-                <b>Short link: </b><a href="u9.by/{{ urlentry.url_short }}">u9.by/{{ urlentry.url_short }}</a>
-            </p>
-            <input type="submit" class="btn btn-danger" value="Delete">
-            <input type="button" class="btn btn-danger" onclick="location.href='{% url 'polls:index' %}'" value="Cancel">
-        </fieldset>
-    </form>
-<br><br>
+{% block Body %}
+<section class="page-hero" style="--hero-img: url('{% static 'desk/img/tool-scissors.webp' %}');">
+    <div class="wrap page-hero__inner">
+        <span class="page-hero__icon" aria-hidden="true">
+            <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+        </span>
+        <div>
+            <p class="kicker">Tool 01 &middot; Link Shortener</p>
+            <h1>Delete u9.by/{{ urlentry.url_short }}?</h1>
+            <p class="page-hero__lead">A short link, its QR code and its click history leave the desk together.</p>
+        </div>
+    </div>
+</section>
+
+<section class="paper-section paper-section--dots">
+    <div class="wrap wrap--narrow">
+        <form class="panel form-panel" action="" method="post">
+            {% csrf_token %}
+            <h2 class="panel__title">
+                <svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg>
+                This cannot be undone
+            </h2>
+            <p>Anyone opening <strong>u9.by/{{ urlentry.url_short }}</strong> will get a 404 after deletion, and the statistics page will disappear.</p>
+
+            <dl class="kv">
+                <dt>Short link</dt>
+                <dd><a href="{% url 'polls:short' urlentry.url_short %}">u9.by/{{ urlentry.url_short }}</a></dd>
+                <dt>Target URL</dt>
+                <dd>{{ urlentry.url_text }}</dd>
+                <dt>Author</dt>
+                <dd>{{ urlentry.author }}{% if urlentry.author.is_staff %} <span class="chip chip--red">customer</span>{% endif %}</dd>
+                <dt>Created</dt>
+                <dd>{{ urlentry.create_date|date:"M j, Y · H:i" }}</dd>
+            </dl>
+
+            <div class="form-actions">
+                <button class="btn btn--red" type="submit">
+                    <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+                    Yes, delete the link
+                </button>
+                <a class="btn btn--ghost" href="{% url 'polls:index' %}#shortener">Cancel</a>
+            </div>
+        </form>
+    </div>
+</section>
 {% endblock %}

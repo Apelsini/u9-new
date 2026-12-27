@@ -1,0 +1,95 @@
+{% extends 'polls/base.html' %}
+{% load static %}
+{% block Title %}{{ tool.name }} — U9 desk toolkit{% endblock %}
+{% block Description %}{{ tool.description }}{% endblock %}
+
+{% block Body %}
+<section class="page-hero" style="--hero-img: url('{% static tool.image %}');">
+    <div class="wrap page-hero__inner">
+        <span class="page-hero__icon" aria-hidden="true">
+            <svg class="icon" aria-hidden="true"><use href="#i-{{ tool.icon }}"></use></svg>
+        </span>
+        <div>
+            <p class="kicker">Tool {{ tool.index }} &middot; {% if tool.status == 'live' %}Live tool{% else %}In the workshop{% endif %}</p>
+            <h1>{{ tool.name }}</h1>
+            <p class="page-hero__lead">{{ tool.description }}</p>
+            <div class="page-hero__actions">
+                <a class="btn btn--red" href="{% url 'polls:index' %}#shortener">
+                    <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg>
+                    Back to the desk
+                </a>
+                {% if tool.status == 'live' %}
+                <span class="status-tag status-tag--live">Live tool</span>
+                {% else %}
+                <span class="status-tag">In the workshop &middot; dummy preview</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="paper-section paper-section--dots">
+    <div class="wrap">
+        <div class="tool-preview">
+            <div class="panel mock">
+                <div class="mock__bar">
+                    <span>
+                        <svg class="icon" aria-hidden="true"><use href="#i-{{ tool.icon }}"></use></svg>
+                        {{ tool.name }} panel &middot; sketch
+                    </span>
+                    <span class="mock__dummy">dummy data</span>
+                </div>
+                <div class="mock__body">
+                    {% include tool.mock %}
+                </div>
+            </div>
+
+            <aside class="tool-preview__side" aria-label="{{ tool.name }} details">
+                <div class="note">
+                    <h2>
+                        <svg class="icon" aria-hidden="true"><use href="#i-{{ tool.icon }}"></use></svg>
+                        What it will do
+                    </h2>
+                    <ul>
+                        {% for feature in tool.features %}
+                        <li>{{ feature }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                <div class="panel">
+                    <h2 class="panel__title">
+                        <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+                        Desk status
+                    </h2>
+                    <p>This panel is a sketch glued onto the desk &mdash; the working build will replace the dummy data once it is ready.</p>
+                    <p class="hint">Live right now: the <a href="{% url 'polls:index' %}#shortener">Link Shortener</a> and the <a href="{% url 'polls:webchecker' %}">Web Checker</a>.</p>
+                </div>
+            </aside>
+        </div>
+
+        <div class="section-head mt-lg">
+            <div>
+                <p class="kicker">Keep rummaging</p>
+                <h2>Other tools on the desk</h2>
+            </div>
+            <a class="btn btn--sm" href="{% url 'polls:index' %}">
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg>
+                All nine tools
+            </a>
+        </div>
+
+        <ul class="tool-strip">
+            {% for other in other_tools %}
+            <li>
+                <a href="{% if other.url_name %}{% url other.url_name %}{% else %}{% url 'polls:tool' other.slug %}{% endif %}{{ other.anchor }}">
+                    <span class="tool-strip__icon" aria-hidden="true">
+                        <svg class="icon" aria-hidden="true"><use href="#i-{{ other.icon }}"></use></svg>
+                    </span>
+                    <span>{{ other.name }}<small>{{ other.tagline }}</small></span>
+                </a>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+</section>
+{% endblock %}

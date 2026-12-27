@@ -1,34 +1,74 @@
 {% extends 'polls/base.html' %}
-{% block Background %}<div class="vh-100" style="background-image: url('https://u9.by/assets/mainback.jpg'); background-size: cover;">{% endblock %}
-{% block Title %}U9 Customer registration{% endblock %}
-{% block Body %}
-    <br>
-    <strong>User Name:</strong>{{ profile.user.username }}
-    <br>
-    <!-- statistics -->
-    <strong>Customer: </strong>{{ profile.user.is_staff }}
-    <br>
-{% if not request.user.is_staff %}
-     <br>
-    <form action="" method="post">
-        <fieldset>
-            <legend>Upgrade your profile to Customer</legend>
-            {% csrf_token %}
-            {% if form.errors %}
-                <p style="color: orangered">Got errors! {{ form.errors }}</p>
-            {% endif %}
-            {% for message in messages %}
-                <p style="color: turquoise">{{ message }}</p>
-            {% endfor %}
-            <p>{{ form.codeword.label }} {{ form.codeword }} </p>
-            <input type="submit" class="btn btn-warning" value="Check codeword">
-        </fieldset>
-    </form>
-{% endif %}
+{% load static %}
+{% block Title %}Customer status — {{ profile.user.username }}{% endblock %}
 
-{% if request.user.is_superuser %}
-<a class="btn btn-warning" onclick="location.href='{% url 'auth:profile' profile.user.id %}'" role="button">Go back</a>
-<br>
-    {% endif %}
-<br>
+{% block Body %}
+<section class="page-hero" style="--hero-img: url('{% static 'desk/img/desk.webp' %}');">
+    <div class="wrap page-hero__inner">
+        <span class="page-hero__icon" aria-hidden="true">
+            <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+        </span>
+        <div>
+            <p class="kicker">Admin gear &middot; Customer privileges</p>
+            <h1>Customer status</h1>
+            <p class="page-hero__lead">Customer status opens the bigger tools: 3-character links, snapshots, premiere dates, partner ads and unlimited web checks.</p>
+        </div>
+    </div>
+</section>
+
+<section class="paper-section paper-section--dots">
+    <div class="wrap wrap--narrow">
+        <div class="panel">
+            <h2 class="panel__title">
+                <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+                {{ profile.user.username }}
+            </h2>
+            <dl class="kv">
+                <dt>Customer</dt>
+                <dd>
+                    {% if profile.user.is_staff %}
+                    <span class="chip chip--red">Customer</span>
+                    {% else %}
+                    <span class="chip">Regular user</span>
+                    {% endif %}
+                </dd>
+                {% if request.user.is_superuser %}
+                <dt>Superuser</dt>
+                <dd>{% if profile.user.is_superuser %}yes{% else %}no{% endif %}</dd>
+                {% endif %}
+            </dl>
+
+            {% if not request.user.is_staff %}
+            <form class="form-panel" action="" method="post">
+                {% csrf_token %}
+                {% if form.errors %}
+                <p class="flash flash--error" role="alert">{{ form.errors }}</p>
+                {% endif %}
+                <div class="field">
+                    <label for="{{ form.codeword.id_for_label }}">Codeword</label>
+                    {{ form.codeword }}
+                    <p class="hint">Enter the codeword you received from the admin to switch Customer status on. It is checked once and never stored on this page.</p>
+                </div>
+                <div class="form-actions">
+                    <button class="btn btn--red" type="submit">
+                        <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+                        Check codeword
+                    </button>
+                </div>
+            </form>
+            {% elif request.user.is_superuser %}
+            <p class="hint">As a superuser, visiting this page flips Customer status for this account &mdash; the button below only returns you to the profile.</p>
+            {% endif %}
+
+            {% if request.user.is_superuser %}
+            <div class="btn-row mt-md">
+                <a class="btn" href="{% url 'auth:profile' profile.pk %}">
+                    <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+                    Back to profile
+                </a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</section>
 {% endblock %}

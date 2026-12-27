@@ -1,70 +1,136 @@
 {% extends 'polls/base.html' %}
-{% block Title %}U9 Webcheck list{% endblock %}
-{% block Background %}
-<div class="h-100" style="background-image: url('https://u9.by/assets/mainback.jpg'); background-size: cover;">
-    {% endblock %}
-    {% block Body %}
-        <legend>Check websites availability and response codes</legend>
-    Here you can setup periodical check of websites you're tracking, and sending notification if they're down <br>
-    <b>Here is a documentation for Websites HTTP Response Codes </b> <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Status"><i>more info</i></a>
-    {% if form.errors %}
-    <p style="color: orangered">Got errors! {{ form.errors }}</p>
-    {% endif %}
-    {% for message in messages %}
-     <div class="alert alert-success"><p>{{ message }}</p></div>
-    {% endfor %}
-      <legend>Existing records:</legend>
-{% if webrecords %}
-<div class="table-responsive">
-<table class="table table-bordered" style="background-color: #eafff5; overflow-x: scroll;">
-    <tr>
-        <td>URL</td>
-        <td>Polling frequency</td>
-        <td>Notify</td>
-        <td>Code 1xx</td>
-        <td>Code 2xx</td>
-        <td>Code 3xx</td>
-        <td>Code 4xx</td>
-        <td>Code 5xx</td>
-        <td></td>
-    </tr>
-   {% for webrecord in webrecords %}
-    <tr>
-        <td>{{ webrecord.url }}</td>
-        <td align="center">{% if webrecord.polling_frequency == '1' %}Every 15 min{% endif %}
-            {% if webrecord.polling_frequency == '2' %}Every 30 min{% endif %}
-            {% if webrecord.polling_frequency == '3' %}Every 60 min{% endif %}
-            {% if webrecord.polling_frequency == '4' %}Every 2 hours{% endif %}
-            {% if webrecord.polling_frequency == '5' %}Every 4 hours{% endif %}
-            {% if webrecord.polling_frequency == '6' %}Every 8 hours{% endif %}
-            {% if webrecord.polling_frequency == '7' %}Every 24 hours{% endif %}
-            {% if webrecord.polling_frequency == '8' %}Every 2 days{% endif %}
-            {% if webrecord.polling_frequency == '9' %}Every 4 days{% endif %}
-            {% if webrecord.polling_frequency == '10' %}Every 7 days{% endif %}
-        </td>
-        <td align="center">{% if webrecord.notifycb %}<p style="color: green;">&#10004;</p>{% else %}<p style="color: red;">&#10006;</p>{% endif %}</td>
-        <td align="center">{% if webrecord.code100cb %}<p style="color: green;">&#10004;</p>{% else %}<p style="color: red;">&#10006;</p>{% endif %}</td>
-        <td align="center">{% if webrecord.code200cb %}<p style="color: green;">&#10004;</p>{% else %}<p style="color: red;">&#10006;</p>{% endif %}</td>
-        <td align="center">{% if webrecord.code300cb %}<p style="color: green;">&#10004;</p>{% else %}<p style="color: red;">&#10006;</p>{% endif %}</td>
-        <td align="center">{% if webrecord.code400cb %}<p style="color: green;">&#10004;</p>{% else %}<p style="color: red;">&#10006;</p>{% endif %}</td>
-        <td align="center">{% if webrecord.code500cb %}<p style="color: green;">&#10004;</p>{% else %}<p style="color: red;">&#10006;</p>{% endif %}</td>
-        <td align="center"> <a href="{% url 'polls:webcheckereditdelete' webrecord.pk %}" class="btn btn-danger active" role="button" aria-pressed="true">&#9998; Edit</a></td>
-    </tr>
-    {% endfor %}
-</table>
-</div>
-    {% else %}
-    No records found <br><br>
+{% load static %}
+{% block Title %}Web Checker — U9{% endblock %}
 
-    {% endif %}
-    <a href="{% url 'polls:webcheckeradd' %}" class="btn btn-success btn-lg active" role="button" aria-pressed="true">&#10009; Add record</a>
-<br><br>
-    <legend>Cron tasks log:</legend>
-   <b> server time (UTC): </b>
-    <iframe src="https://free.timeanddate.com/clock/i99xxqqb/fn2/fcf00/tc0ff/bo2/ta1" frameborder="0" width="134" height="23"></iframe>
-<br><br>
-    {% for line in lines %}
-    {{ line }} <br>
-    {% endfor %}
-    <br><br>
-    {% endblock %}
+{% block Body %}
+<section class="page-hero" style="--hero-img: url('{% static 'desk/img/tool-ruler.webp' %}');">
+    <div class="wrap page-hero__inner">
+        <span class="page-hero__icon" aria-hidden="true">
+            <svg class="icon" aria-hidden="true"><use href="#i-ruler"></use></svg>
+        </span>
+        <div>
+            <p class="kicker">Tool 02 &middot; Web Checker</p>
+            <h1>Web Checker</h1>
+            <p class="page-hero__lead">Measure websites on a schedule: U9 requests each page every 15 minutes to once a week and sends a notification when the response code lands in a class you watch. <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Status" target="_blank" rel="noopener">HTTP response codes on MDN</a>.</p>
+            <div class="page-hero__actions">
+                <a class="btn btn--red" href="{% url 'polls:webcheckeradd' %}">
+                    <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+                    Add record
+                </a>
+                <a class="btn" href="{% url 'polls:index' %}#shortener">Back to links</a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="paper-section paper-section--dots">
+    <div class="wrap">
+        {% if form.errors %}
+        <p class="flash flash--error" role="alert">{{ form.errors }}</p>
+        {% endif %}
+
+        <div class="section-head">
+            <div>
+                <p class="kicker">Watched pages</p>
+                <h2>Existing records</h2>
+            </div>
+            <a class="btn btn--red" href="{% url 'polls:webcheckeradd' %}">
+                <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+                Add record
+            </a>
+        </div>
+
+        {% if webrecords %}
+        <div class="table-wrap">
+            <table class="desk-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Website</th>
+                        <th scope="col">Every</th>
+                        <th scope="col" class="center">Notify</th>
+                        <th scope="col" class="center">1xx</th>
+                        <th scope="col" class="center">2xx</th>
+                        <th scope="col" class="center">3xx</th>
+                        <th scope="col" class="center">4xx</th>
+                        <th scope="col" class="center">5xx</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for webrecord in webrecords %}
+                    <tr>
+                        <td><a href="{{ webrecord.url }}" target="_blank" rel="noopener noreferrer">{{ webrecord.url }}</a></td>
+                        <td>
+                            {% if webrecord.polling_frequency == '1' %}every 15 min
+                            {% elif webrecord.polling_frequency == '2' %}every 30 min
+                            {% elif webrecord.polling_frequency == '3' %}every 60 min
+                            {% elif webrecord.polling_frequency == '4' %}every 2 hours
+                            {% elif webrecord.polling_frequency == '5' %}every 4 hours
+                            {% elif webrecord.polling_frequency == '6' %}every 8 hours
+                            {% elif webrecord.polling_frequency == '7' %}every 24 hours
+                            {% elif webrecord.polling_frequency == '8' %}every 2 days
+                            {% elif webrecord.polling_frequency == '9' %}every 4 days
+                            {% elif webrecord.polling_frequency == '10' %}every 7 days
+                            {% else %}&mdash;{% endif %}
+                        </td>
+                        <td class="center">{% include 'polls/_mark.html' with on=webrecord.notifycb label="Notifications" %}</td>
+                        <td class="center">{% include 'polls/_mark.html' with on=webrecord.code100cb label="Codes 1xx" %}</td>
+                        <td class="center">{% include 'polls/_mark.html' with on=webrecord.code200cb label="Codes 2xx" %}</td>
+                        <td class="center">{% include 'polls/_mark.html' with on=webrecord.code300cb label="Codes 3xx" %}</td>
+                        <td class="center">{% include 'polls/_mark.html' with on=webrecord.code400cb label="Codes 4xx" %}</td>
+                        <td class="center">{% include 'polls/_mark.html' with on=webrecord.code500cb label="Codes 5xx" %}</td>
+                        <td>
+                            <a class="btn btn--sm" href="{% url 'polls:webcheckereditdelete' webrecord.pk %}">
+                                <svg class="icon" aria-hidden="true"><use href="#i-edit"></use></svg>
+                                Edit
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <svg class="icon" aria-hidden="true"><use href="#i-ruler"></use></svg>
+            <p><strong>No records yet.</strong></p>
+            <p>Add the first website and U9 will start measuring its response codes.</p>
+            <a class="btn btn--red btn--sm" href="{% url 'polls:webcheckeradd' %}">
+                <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+                Add record
+            </a>
+        </div>
+        {% endif %}
+
+        <div class="grid-12 mt-lg">
+            <div class="col-8">
+                <div class="panel">
+                    <h2 class="panel__title">
+                        <svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>
+                        Cron tasks log
+                    </h2>
+                    <p class="hint">Server time (UTC): <strong>{% now "Y-m-d H:i" %}</strong>. Every line below is one checker pass over the watched pages.</p>
+                    {% if lines %}
+                    <pre class="log" tabindex="0" aria-label="Cron tasks log">{% for line in lines %}{{ line }}{% endfor %}</pre>
+                    {% else %}
+                    <p class="muted">No cron runs recorded yet &mdash; the first pass will print here.</p>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="col-4">
+                <div class="note">
+                    <h2>
+                        <svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg>
+                        Good to know
+                    </h2>
+                    <ul>
+                        <li>Free accounts watch up to 5 websites.</li>
+                        <li>Customers get unlimited records.</li>
+                        <li>Email and Telegram delivery are switched on in your profile.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

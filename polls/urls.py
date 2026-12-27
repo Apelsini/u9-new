@@ -31,5 +31,6 @@ urlpatterns = [
     #path('m/<str:hash>/<str:hash>/', view=views.add_lead_and_redirect, name='msgnosubj'),
     #path('m/<str:hash>/<str:hash>/<str:hash>/', view=views.add_lead_and_redirect, name='msgsubj'),
     #path('notify/donotify', view=views.NotifyView.as_view(), name='donotify'),
+    path('tools/<slug:slug>/', view=views.tool_page, name='tool'),
     path('<str:hash>/', view=views.add_lead_and_redirect, name='short'),
 ]

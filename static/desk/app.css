@@ -232,7 +232,7 @@ pre {
   font-weight: 700;
   padding: 0.14rem 0.5rem;
   border-radius: 999px;
-  border: 2px solid var(--ink);
+  border: none;
   background: var(--paper-3);
   color: var(--ink);
   white-space: nowrap;

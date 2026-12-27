@@ -1,0 +1,169 @@
+/* U9 Admin — same ink / paper / red / blue / yellow desk palette, gears on top. */
+
+:root,
+html[data-theme='light'],
+html[data-theme='auto'] {
+  --primary: #17141f;
+  --secondary: #17141f;
+  --accent: #f2c33c;
+  --primary-fg: #fbf4e4;
+
+  --header-bg: #17141f;
+  --header-color: #f2c33c;
+  --header-link-color: #fbf4e4;
+
+  --breadcrumbs-bg: #2b2538;
+  --breadcrumbs-fg: #f3e7d0;
+  --breadcrumbs-link-fg: #f2c33c;
+
+  --link-fg: #1c3d96;
+  --link-hover-color: #a8231a;
+  --link-selected-fg: #1c3d96;
+
+  --hairline-color: rgba(23, 20, 31, 0.2);
+  --border-color: #17141f;
+
+  --error-fg: #a8231a;
+
+  --darkened-bg: #ece0c8;
+  --selected-bg: #ffe29a;
+  --selected-row: #fff3cf;
+
+  --button-fg: #fbf4e4;
+  --button-bg: #df3b2f;
+  --button-hover-bg: #a8231a;
+  --default-button-bg: #2b5bd7;
+  --default-button-hover-bg: #1c3d96;
+  --close-button-bg: #6c6578;
+  --close-button-hover-bg: #2b2538;
+  --delete-button-bg: #df3b2f;
+  --delete-button-hover-bg: #a8231a;
+
+  --object-tools-fg: #17141f;
+  --object-tools-bg: #f2c33c;
+  --object-tools-hover-bg: #ffe29a;
+
+  --body-bg: #f3e7d0;
+  --body-quiet-color: #4a4457;
+  --body-loud-color: #17141f;
+}
+
+#header {
+  border-bottom: 4px solid #f2c33c;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.u9-admin-brand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+}
+
+.u9-admin-brand a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: #fbf4e4 !important;
+  text-decoration: none;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.u9-admin-brand .u9-gear {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #f2c33c;
+  color: #17141f;
+  transform: rotate(-4deg);
+  box-shadow: 2px 2px 0 #0c0a12;
+}
+
+.u9-admin-brand .u9-back {
+  font-size: 0.78rem;
+  padding: 0.22rem 0.6rem;
+  border: 2px solid rgba(251, 244, 228, 0.45);
+  border-radius: 999px;
+  color: #fbf4e4 !important;
+}
+
+.u9-admin-brand .u9-back:hover {
+  background: #2b2538;
+}
+
+#branding h1 {
+  font-weight: 700;
+}
+
+div.breadcrumbs {
+  border-bottom: 2px solid #17141f;
+}
+
+.module h2,
+.module caption,
+.inline-group h2 {
+  letter-spacing: 0.03em;
+}
+
+.submit-row input[type='submit'],
+.submit-row input[type='button'],
+.button,
+input[type='submit'],
+input[type='button'] {
+  border: 2px solid #17141f !important;
+  border-radius: 8px !important;
+  font-weight: 700;
+  box-shadow: 2px 2px 0 #17141f;
+}
+
+.submit-row {
+  border-radius: 10px;
+}
+
+#content-main .module {
+  border: 2px solid #17141f;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.form-row input[type='text'],
+.form-row input[type='password'],
+.form-row input[type='email'],
+.form-row textarea,
+.form-row select,
+.vTextField {
+  border: 2px solid #17141f !important;
+  border-radius: 8px !important;
+  background: #fffdf7;
+}
+
+.paginator a:link,
+.paginator a:visited {
+  border: 2px solid #17141f;
+  border-radius: 6px;
+}
+
+/* Reuse the desk palette for dark mode of the admin toggle too. */
+html[data-theme='dark'] {
+  --primary: #17141f;
+  --secondary: #2b2538;
+  --accent: #f2c33c;
+  --header-bg: #17141f;
+  --header-color: #f2c33c;
+  --breadcrumbs-bg: #2b2538;
+  --link-fg: #ffe29a;
+  --link-hover-color: #f2c33c;
+  --body-bg: #211d2b;
+  --body-fg: #f3e7d0;
+  --body-quiet-color: #c9bfae;
+  --body-loud-color: #fbf4e4;
+  --darkened-bg: #2b2538;
+  --selected-bg: #3a3148;
+  --selected-row: #33293f;
+  --hairline-color: rgba(243, 231, 208, 0.2);
+  --border-color: #4a4457;
+}

@@ -1,0 +1,11 @@
+{% if on %}
+<span class="mark mark--on" title="{{ label }}: on">
+    <svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>
+    <span class="sr-only">{{ label }}: on</span>
+</span>
+{% else %}
+<span class="mark mark--off" title="{{ label }}: off">
+    <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+    <span class="sr-only">{{ label }}: off</span>
+</span>
+{% endif %}

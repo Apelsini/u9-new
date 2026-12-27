@@ -1,99 +1,145 @@
 {% extends 'polls/base.html' %}
-{% block Title %}U9 User Profile{% endblock %}
-{% block Background %}<div class="h-100" style="background-image: url('https://u9.by/assets/mainback.jpg'); background-size: cover;">{% endblock %}
+{% load static %}
+{% block Title %}Profile — {{ profile.user.username }}{% endblock %}
+
 {% block Body %}
-      {% if form.errors %}
-    <p style="color: orangered">Got errors! {{ form.errors }}</p>
-    {% endif %}
-    {% for message in messages %}
-    <p style="color: orangered">{{ message }}</p>
-    {% endfor %}
-    <div class="d-flex flex-wrap bd-highlight mb-2">
-  <div class="mr-auto p-2 bd-highlight">
-<legend>User profile</legend>
-<table>
-    <tr>
-        <td><strong>User Name:</strong></td>
-        <td>{{ profile.user.username }}</td>
-    </tr>
-    <tr>
-        <td><strong>User Email:</strong></td>
-        <td> {{ profile.user.email }}</td>
-    </tr>
-    <!-- statistics -->
-        <tr>
-        <td><strong>URL entries:</strong></td>
-        <td> {{ urlentrycount }}</td>
-    </tr>
-        <tr>
-        <td><strong>Webrecords:</strong></td>
-        <td> {{ webrecordscount }}</td>
-    </tr>
-      <!-- end of statistics -->
-    <tr>
-        <td>
-            <strong>Customer: </strong></td>
-        <td> {{ profile.user.is_staff }}</td>
-    </tr>
-    {% if request.user.is_superuser %}
-    <tr>
-        <td><strong>Superuser: </strong></td>
-        <td>{{ profile.user.is_superuser }}
-        </td>
-    </tr>
-    {% endif %}
-</table>
-{% if not profile.user.is_staff and not request.user.is_superuser %}
-<a class="btn btn-warning" href="authentication/customer" role="button">Upgrade to our Customer</a>
-{% endif %}
-{% if request.user.is_superuser and not profile.user.is_staff %}
-<a class="btn btn-danger" href="authentication/customer" role="button">Add Customer privileges</a>
-{% endif %}
-{% if request.user.is_superuser and profile.user.is_staff %}
-<a class="btn btn-danger" href="authentication/customer" role="button">Remove Customer privileges</a>
-{% endif %}
-<br><br>
-</div>
-  <div class="mr-auto p-2 bd-highlight">
-  <legend>Notification methods</legend>
-      <form action="" method="post">
-          {% csrf_token %}
-            <table>
-            {{ form.as_table }}
-            </table>
-          <input type="submit" class="btn btn-danger" value="Update notification methods">
-      </form>
-    <br><br>
-</div>
-     <div class="p-2 bd-highlight">
-  <legend>API requests:</legend>
-<i>Note: try to avoid direct calling of API <br>(like https://u9.by/b/12345/?request_param_one&request_param_two) <br>not to allow your Hashcode to be stolen.</i>
-<br><br><i>Better <b>convert your API calling link into a short link format like u9.by/tdbd </b></i>
-<br><i>In this case you will:
-         <br> - hide your Hashcode visually,
-         <br> - will get statistics of your API call, and can embed it into webpage or app
-         <br> - create different short link for different apps and pages you handle
-         <br> - can switch on/off your API call with Link Premiere / Deprecated function </i>
-        <br><br>
-            <table>
-                <tr>
-                    <td><b>Hashcode for API requests: </b></td>
-                    <td>{{ hashcode }}</td>
-                </tr>
-            </table>
-
-    <br><br>
-</div>
-</div>
- {% if request.user.is_superuser %}
-
-        <div class="d-flex flex-wrap bd-highlight mb-2">
-            <div class="mr-auto p-2 bd-highlight">
-                <legend>Locations identifications robot log:</legend>
-    {% for line in locationslog %}
-    {{ line }} <br>
-    {% endfor %}
-            </div>
+<section class="page-hero" style="--hero-img: url('{% static 'desk/img/desk.webp' %}');">
+    <div class="wrap page-hero__inner">
+        <span class="page-hero__icon" aria-hidden="true">
+            <svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg>
+        </span>
+        <div>
+            <p class="kicker">Account &middot; {{ groupstring }}</p>
+            <h1>{{ profile.user.username }}</h1>
+            <p class="page-hero__lead">Your profile keeps the counts, the notification channels and the hashcode used for API calls.</p>
         </div>
-    {% endif %}
+    </div>
+</section>
+
+<section class="paper-section paper-section--dots">
+    <div class="wrap">
+        {% if form.errors %}
+        <p class="flash flash--error" role="alert">{{ form.errors }}</p>
+        {% endif %}
+
+        <div class="grid-12">
+            <div class="col-5">
+                <div class="panel">
+                    <h2 class="panel__title">
+                        <svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg>
+                        Account
+                    </h2>
+                    <dl class="kv">
+                        <dt>Username</dt>
+                        <dd>{{ profile.user.username }}</dd>
+                        <dt>Email</dt>
+                        <dd>{{ profile.user.email|default:"—" }}</dd>
+                        <dt>Links created</dt>
+                        <dd>{{ urlentrycount }}</dd>
+                        <dt>Web check records</dt>
+                        <dd>{{ webrecordscount }}</dd>
+                        <dt>Customer</dt>
+                        <dd>
+                            {% if profile.user.is_staff %}
+                            <span class="chip chip--red"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg> customer</span>
+                            {% else %}
+                            <span class="chip">regular user</span>
+                            {% endif %}
+                        </dd>
+                        {% if request.user.is_superuser %}
+                        <dt>Superuser</dt>
+                        <dd>{% if profile.user.is_superuser %}yes{% else %}no{% endif %}</dd>
+                        {% endif %}
+                    </dl>
+
+                    {% if not profile.user.is_staff and not request.user.is_superuser %}
+                    <a class="btn btn--sm" href="{% url 'auth:customers' profile.pk %}">
+                        <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+                        Upgrade to Customer
+                    </a>
+                    {% endif %}
+                    {% if request.user.is_superuser and not profile.user.is_staff %}
+                    <a class="btn btn--sm" href="{% url 'auth:customers' profile.pk %}">
+                        <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+                        Add Customer privileges
+                    </a>
+                    {% endif %}
+                    {% if request.user.is_superuser and profile.user.is_staff %}
+                    <a class="btn btn--sm" href="{% url 'auth:customers' profile.pk %}">
+                        <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+                        Remove Customer privileges
+                    </a>
+                    {% endif %}
+                </div>
+
+                <div class="panel mt-md">
+                    <h2 class="panel__title">
+                        <svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>
+                        API requests
+                    </h2>
+                    <dl class="kv">
+                        <dt>Hashcode for API requests</dt>
+                        <dd><code>{{ hashcode }}</code></dd>
+                    </dl>
+                    <p class="hint">Avoid calling the API directly (like <code>https://u9.by/b/12345/?request_param_one</code>) &mdash; that exposes your hashcode. Wrap the call in a short link such as u9.by/tdbd instead: the hash stays hidden, the call gets statistics, and you can switch it on or off with the link premiere / deprecation dates.</p>
+                </div>
+            </div>
+
+            <div class="col-7">
+                <div class="panel">
+                    <h2 class="panel__title">
+                        <svg class="icon" aria-hidden="true"><use href="#i-bell"></use></svg>
+                        Notification methods
+                    </h2>
+                    <p class="panel__sub">Where the Web Checker and Notifier send messages. Tick a channel to switch it on.</p>
+                    <form class="form-panel" action="" method="post">
+                        {% csrf_token %}
+                        <div class="grid-12">
+                            {% for field in form %}
+                                {% if field.field.widget.input_type == 'checkbox' %}
+                                <div class="col-12">
+                                    <label class="check" for="{{ field.id_for_label }}">
+                                        {{ field }}
+                                        <span>{{ field.label }}</span>
+                                    </label>
+                                </div>
+                                {% else %}
+                                <div class="col-6">
+                                    <div class="field">
+                                        <label for="{{ field.id_for_label }}">{{ field.label|capfirst }}</label>
+                                        {{ field }}
+                                        {% if field.errors %}<div class="errorlist">{{ field.errors }}</div>{% endif %}
+                                    </div>
+                                </div>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                        <div class="form-actions">
+                            <button class="btn btn--red" type="submit">
+                                <svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>
+                                Update notification methods
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            {% if request.user.is_superuser %}
+            <div class="col-12">
+                <div class="panel">
+                    <h2 class="panel__title">
+                        <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+                        Locations identification robot log
+                    </h2>
+                    {% if locationslog %}
+                    <pre class="log" tabindex="0" aria-label="Locations robot log">{% for line in locationslog %}{{ line }}{% endfor %}</pre>
+                    {% else %}
+                    <p class="muted">No robot output yet &mdash; the log file is empty or missing.</p>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</section>
 {% endblock %}

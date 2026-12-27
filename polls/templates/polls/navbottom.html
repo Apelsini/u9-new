@@ -1,55 +1,50 @@
-<nav class="navbar navbar-expand-md navbar-light" style="background-color: #34ebd2;">
-    <div class="container container-fluid">
-        <a class="navbar-brand" href="#"></a>
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav"
-                aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
-            <span class="navbar-toggler-icon"></span>
-        </button>
-        <div class="d-flex bd-highlight mb-12">
-            <div class="p-2 bd-highlight">
-                <div class="d-flex bd-highlight mb-3" style="background-color: #34fbc2;">
-                    {% if request.user.is_authenticated %}
-                    <div class="collapse navbar-collapse" id="navbarNav">
-                        <div class="navbar-nav">
-                            <div class="p-2 bd-highlight">
-                                <div class="nav-item">
-                                    <a class="nav-link" href="{% url 'polls:index' %}" aria-current="page"><b> <span
-                                            class="glyphicon glyphicon-list"></span> List</b></a>
-                                </div>
-                            </div>
-                            <div class="p-2 bd-highlight">
-                                <div class="nav-item">
-                                    <a class="nav-link" href="{% url 'polls:new' %}"><b> <span
-                                            class="glyphicon glyphicon-link"></span> New Link</b></a>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    {% endif %}
-                </div>
-
-                <div class="d-flex bd-highlight mb-3" style="background-color: #34fad7;">
-
-                    {% if request.user.is_authenticated %}
-                    <div class="collapse navbar-collapse" id="navbarNav">
-                        <div class="navbar-nav">
-                            <div class="p-2 bd-highlight">
-                                <div class="nav-item">
-                                    <a class="nav-link" href="{% url 'polls:webchecker' %}" aria-current="page"><b> <span
-                                            class="glyphicon glyphicon-cloud"></span> Webcheck</b></a>
-                                </div>
-                            </div>
-                            <div class="p-2 bd-highlight">
-                                <div class="nav-item">
-                                    <a class="nav-link" href="https://a.u9.by"><b> <span
-                                            class="glyphicon glyphicon-download"></span> Software</b></a>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    {% endif %}
-                </div>
-            </div>
+<footer class="site-footer">
+    <div class="wrap site-footer__grid">
+        <div class="footer-about">
+            <a class="footer-brand" href="{% url 'polls:index' %}">
+                <span aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-scissors"></use></svg></span>
+                U9.by
+            </a>
+            <p>Nine desk tools for web developers, laid out on a comic artist&rsquo;s desk. Pick a tool, the rest of the desk stays out of the way.</p>
         </div>
+
+        <nav class="footer-tools" aria-label="All desk tools">
+            <h2 class="site-footer__title">On this desk</h2>
+            <ul>
+                {% for tool in tools_menu %}
+                <li>
+                    <a href="{{ tool.url }}">
+                        <svg class="icon" aria-hidden="true"><use href="#i-{{ tool.icon }}"></use></svg>
+                        {{ tool.name }}
+                    </a>
+                </li>
+                {% endfor %}
+            </ul>
+        </nav>
+
+        <nav aria-label="Account and admin">
+            <h2 class="site-footer__title">Account &amp; gears</h2>
+            <ul>
+                {% if request.user.is_authenticated %}
+                {% if user_profile_url %}
+                <li><a href="{{ user_profile_url }}"><svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg>Profile &amp; notifications</a></li>
+                {% endif %}
+                {% for item in admin_menu %}
+                <li><a href="{{ item.url }}"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>{{ item.label }}</a></li>
+                {% endfor %}
+                <li><a href="{% url 'auth:logout' %}"><svg class="icon" aria-hidden="true"><use href="#i-log-out"></use></svg>Log out</a></li>
+                {% else %}
+                <li><a href="{% url 'auth:login' %}"><svg class="icon" aria-hidden="true"><use href="#i-log-in"></use></svg>Log in</a></li>
+                <li><a href="{% url 'auth:reg' %}"><svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg>Register</a></li>
+                <li><a href="{% url 'auth:reset_password' %}"><svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg>Forgot password</a></li>
+                {% endif %}
+                <li><a href="{% url 'polls:apps' %}"><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>Software shelf</a></li>
+            </ul>
+        </nav>
     </div>
-</nav>
+
+    <div class="wrap site-footer__base">
+        <p>&copy; {% now "Y" %} U9.by — nine tools, one desk.</p>
+        <p>Every page rebuilt from the repository&rsquo;s original templates.</p>
+    </div>
+</footer>

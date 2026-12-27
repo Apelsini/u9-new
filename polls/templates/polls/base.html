@@ -1,58 +1,35 @@
-{% load static %}
-<!DOCTYPE html>
+{% load static %}<!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <title>{% block Title %}Links{% endblock %}</title>
-   <link href="{% static 'css/bootstrap.css' %}" rel="stylesheet" type="text/css"/>
-
-     <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0">
-    <meta http-equiv="X-UA-Compatible" content="ie=edge">
-
-    <link href="//maxcdn.bootstrapcdn.com/bootstrap/3.3.7/css/bootstrap.min.css" rel="stylesheet">
-  <script src="{% static '/js/jquery-3.6.4.min.js' %}"></script>
-    <script src="{% static '/js/moment-with-locales.min.js' %}"></script>
-    <script type="text/javascript" src="//code.jquery.com/jquery.min.js"></script>
-    <script type="text/javascript" src="//maxcdn.bootstrapcdn.com/bootstrap/3.3.7/js/bootstrap.min.js"></script>
-    <link href="{% static '/css/bootstrap-datetimepicker.min.css' %}" type="text/css" media="all" rel="stylesheet" />
-    <script type="text/javascript" src="//cdnjs.cloudflare.com/ajax/libs/moment.js/2.9.0/moment-with-locales.min.js"></script>
-    <script type="text/javascript" src="{% static '/js/bootstrap-datetimepicker.min.js' %}"></script>
-   <!-- <script type="text/javascript" src="{% static '/js/jquery.datetimepicker.full.min.js' %}"></script>  -->
-    <script type="text/javascript" src="{% static '/js/demo.js' %}"></script>
-    <!-- Bootstrap navbar jquery -->
-    <script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>
-<script type="text/javascript" src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.0-beta2/dist/js/bootstrap.bundle.min.js" integrity="sha384-b5kHyXgcpbZJO/tY9Ul7kGkf1S0CWuKcCD38l8YkeH8z8QjE0GmW1gYU5S9FOnJ0" crossorigin="anonymous"></script>
-
-   <!--
-    <link rel="stylesheet" href="//netdna.bootstrapcdn.com/bootstrap/3.1.1/css/bootstrap.min.css">
-    <link href="//cdn.rawgit.com/Eonasdan/bootstrap-datetimepicker/e8bddc60e73c1ec2475f827be36e1957af72e2ea/build/css/bootstrap-datetimepicker.css" rel="stylesheet">
-
-	<script type="text/javascript" src="//code.jquery.com/jquery-2.1.1.min.js"></script>
-	<script type="text/javascript" src="//maxcdn.bootstrapcdn.com/bootstrap/3.3.1/js/bootstrap.min.js"></script>
-	<script src="//cdnjs.cloudflare.com/ajax/libs/moment.js/2.9.0/moment-with-locales.js"></script>
-	<script src="//cdn.rawgit.com/Eonasdan/bootstrap-datetimepicker/e8bddc60e73c1ec2475f827be36e1957af72e2ea/src/js/bootstrap-datetimepicker.js"></script>
--->
-
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>{% block Title %}U9 — nine desk tools for web developers{% endblock %}</title>
+    <meta name="description" content="{% block Description %}U9 is a comic artist's desk of nine tools for web developers: link shortener, web checker, file sharing, notifier, torrent client, photo restorer, calculator builder, translator and VPN.{% endblock %}">
+    <meta name="theme-color" content="#17141f">
+    <link rel="icon" href="{% static 'desk/favicon.svg' %}" type="image/svg+xml">
+    <link rel="stylesheet" href="{% static 'desk/app.css' %}">
+    {% block Head %}{% endblock %}
 </head>
-<body>
-<style>
-body {
-  background-color: #34ebd2;
-  height: 100vh;
-  position: relative; }
-</style>
-{% block Background %}{% endblock %}
-{% block Background2 %}{% endblock %}
+<body class="{% block BodyClass %}{% endblock %}">
+    <a class="skip-link" href="#main">Skip to content</a>
+    {% include 'polls/_sprite.html' %}
     {% include 'polls/nav.html' %}
-    <div class="container mt-5" style="background-image: url('https://u9.by/assets/mainback.jpg'); background-size: cover;">
-        <div class="row d-flex justify-content-left">
-            <div class="col-md-12 rounded text-dark bg-light" style="--bs-bg-opacity: .8;">
-                {% block Body %}{% endblock %}
-            </div>
-        </div>
+
+    {% if messages %}
+    <div class="wrap flash-wrap" role="status" aria-live="polite">
+        {% for message in messages %}
+        <p class="flash flash--{{ message.tags|default:'info' }}">{{ message }}</p>
+        {% endfor %}
     </div>
-<br>
-        {% include 'polls/navbottom.html' %}
-</div> <!--closing the Background div tag -->
+    {% endif %}
+
+    <main id="main" tabindex="-1">
+        {% block Background %}{% endblock %}
+        {% block Body %}{% endblock %}
+    </main>
+
+    {% include 'polls/navbottom.html' %}
+    <script src="{% static 'desk/app.js' %}" defer></script>
+    {% block Scripts %}{% endblock %}
 </body>
 </html>

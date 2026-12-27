@@ -1,26 +1,32 @@
-{%  extends 'authentication/base.html' %}
-{% block Title %}U9 Log-in{% endblock %}
-{% block Body %}
-<div aling="center">
-<form method="post" action="">
-    <fieldset>
-        <legend>Login</legend>
-        {% csrf_token %}
-        {% for message in messages %}
-        <p style="color: turquoise">{{ message }}</p>
-        {% endfor %}
-        <table>
-            <tr>
-                <td><label for="username">Username: </label></td>
-                <td><input type="text" name="username" id="username"></td>
-                <td></td>
-            </tr>
-            <td><label for="password">Password: </label></td>
-            <td><input type="password" name="password" id="password"></td>
-            <td><input type="submit" class="btn btn-danger" value="Login"></td>
-        </table>
-    </fieldset>
-</form>
-<br>
+{% extends 'authentication/base.html' %}
+{% block Title %}Log in — U9{% endblock %}
+{% block AuthHeading %}Welcome back to the desk{% endblock %}
+{% block AuthLead %}Log in to see your short links, click statistics and the websites the ruler is watching.{% endblock %}
+
+{% block Auth %}
+{% include 'authentication/nav.html' %}
+<p class="kicker">Account</p>
+<h1>Log in</h1>
+<p class="lead">Use the username and password you registered with.</p>
+
+<form class="auth-form" method="post" action="">
+    {% csrf_token %}
+    <div class="field">
+        <label for="username">Username</label>
+        <input type="text" name="username" id="username" autocomplete="username" required autofocus>
     </div>
+    <div class="field">
+        <label for="password">Password</label>
+        <input type="password" name="password" id="password" autocomplete="current-password" required>
+    </div>
+    <button class="btn btn--red" type="submit">
+        <svg class="icon" aria-hidden="true"><use href="#i-log-in"></use></svg>
+        Log in
+    </button>
+</form>
+
+<p class="auth-links">
+    <a href="{% url 'auth:reset_password' %}">Forgot your password?</a>
+    <a href="{% url 'auth:reg' %}">Create an account</a>
+</p>
 {% endblock %}

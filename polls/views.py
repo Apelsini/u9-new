@@ -20,6 +20,7 @@ from django.shortcuts import render
 from django.contrib.auth import get_user_model
 from iptocc import get_country_code
 from django.conf import settings
+from .navigation import TOOLS, TOOLS_BY_SLUG
 import json
 import os
 
@@ -72,7 +73,8 @@ class IndexView(generic.ListView):    #Class-Based View
     def _parse_filter_date(self, name, default_value):
         value = self.request.GET.get(name, default_value)
         try:
-            parsed = datetime.strptime(value, "%Y-%m-%d %H:%M")
+            # datetime-local inputs submit "YYYY-MM-DDTHH:MM".
+            parsed = datetime.strptime(value.replace('T', ' '), "%Y-%m-%d %H:%M")
         except (TypeError, ValueError):
             parsed = datetime.strptime(default_value, "%Y-%m-%d %H:%M")
         return timezone.make_aware(parsed, timezone.get_current_timezone())
@@ -134,6 +136,9 @@ class IndexView(generic.ListView):    #Class-Based View
         context['filter_datefrom'] = self.request.GET.get('filter_datefrom', datfrom)
         datto = timezone.now().strftime("%Y-%m-%d %H:%M")
         context['filter_dateto'] = self.request.GET.get('filter_dateto', datto )
+        # HTML datetime-local inputs want a "T" between date and time.
+        context['filter_datefrom_input'] = context['filter_datefrom'].replace(' ', 'T')
+        context['filter_dateto_input'] = context['filter_dateto'].replace(' ', 'T')
         orderby = self.request.GET.get('orderby', '-create_date')
         context['orderby'] = orderby if orderby in self.ORDER_FIELDS else '-create_date'
         if self.request.user.is_superuser:
@@ -171,6 +176,11 @@ class DetailView(generic.DetailView):
     fields = ['url_text', 'author', 'url_id', 'datetime_available_from', 'datetime_available_to', 'partner_ads','qr_code','snapshot']
     template_name = 'polls/detail.html'
     #adding extra data
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.user.is_staff:
+            return queryset
+        return queryset.filter(author=self.request.user)
     def get_object(self):
         obj = super().get_object()
         return obj
@@ -180,14 +190,14 @@ class DetailView(generic.DetailView):
         obj = super().get_object()
         # Add in additional details
         if obj.partner_ads:
-            context["partner_ads_onoff"] = '✅ on'
+            context["partner_ads_onoff"] = 'On'
         else:
-            context["partner_ads_onoff"] = '❌ off'
+            context["partner_ads_onoff"] = 'Off'
         now = datetime.now()
         context["today"] = now.strftime("%Y-%m-%d %H:%M")
         delta =  obj.datetime_available_to-obj.datetime_available_from
         if delta > timedelta(minutes=1):
-            context["premiere_outdated_onoff"] = '✅ on'
+            context["premiere_outdated_onoff"] = 'On'
             #three options -
             # Premiere, Ongoing, Deprecated
             dtfrom = obj.datetime_available_from
@@ -205,17 +215,17 @@ class DetailView(generic.DetailView):
                 # if there is need for redirection to 'premiere.html' or 'deprecated.html'
                 if obj.datetime_available_from > timezone.now() and obj.datetime_available_to > timezone.now():
                     # the urlentry has Premiere date
-                    context["premiere_outdated_mode"] = '⌛ Premiere is planned on '+dtfrom.strftime("%Y-%m-%d %H:%M")
+                    context["premiere_outdated_mode"] = 'Premiere is planned on '+dtfrom.strftime("%Y-%m-%d %H:%M")
                 if obj.datetime_available_from < timezone.now() and obj.datetime_available_to < timezone.now():
                     # the urlentry already deprecated
-                    context["premiere_outdated_mode"] = '⛔ Deprecated link starting from '+obj.datetime_available_to.strftime("%Y-%m-%d %H:%M")
+                    context["premiere_outdated_mode"] = 'Deprecated from '+obj.datetime_available_to.strftime("%Y-%m-%d %H:%M")
                 if obj.datetime_available_from < timezone.now() and obj.datetime_available_to > timezone.now():
                     # the urlentry already deprecated
-                    context["premiere_outdated_mode"] = '✅ Ongoing link from ' + dtfrom.strftime(
+                    context["premiere_outdated_mode"] = 'Ongoing link from ' + dtfrom.strftime(
                     "%Y-%m-%d %H:%M") + ' to ' + dtto.strftime("%Y-%m-%d %H:%M")
         else:
-            context["premiere_outdated_onoff"] = '❌ off'
-            context["premiere_outdated_mode"] = 'link is always online, as the premere / deprecated function is off'
+            context["premiere_outdated_onoff"] = 'Off'
+            context["premiere_outdated_mode"] = 'Link is always online while the premiere / deprecated function is off'
 
         return context
 
@@ -233,6 +243,8 @@ class ResultsView(generic.DetailView):
 @login_required(login_url=reverse_lazy('auth:login'))
 def results_urlentry(request, pk):
     urlentry = get_object_or_404(Urlentry, pk=pk)
+    if request.user != urlentry.author and not request.user.is_staff:
+        return HttpResponse('You are not allowed to see this page!', status=403)
     objj = urlentry.leads_set.all()
     country_codes_dict = {}
     country_code = ""
@@ -314,9 +326,27 @@ class AppsView(generic.ListView):    #Class-Based View
     model = Urlentry
     template_name = 'polls/apps.html'
 
+
+def tool_page(request, slug):
+    """Preview panel for desk tools whose full build is not live yet."""
+    tool = TOOLS_BY_SLUG.get(slug)
+    if tool is None:
+        from django.http import Http404
+        raise Http404('Unknown tool')
+    other_tools = [t for t in TOOLS if t['slug'] != slug]
+    return render(request, 'polls/tool.html', {
+        'tool': tool,
+        'other_tools': other_tools,
+    })
+
 class DeleteUrlentry(generic.DeleteView):
     model = Urlentry
     template_name = 'polls/delete_question.html'
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.user.is_staff:
+            return queryset
+        return queryset.filter(author=self.request.user)
     def get_success_url(self):
         return reverse('polls:index')
 

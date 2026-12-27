@@ -1,0 +1,283 @@
+"""Single source of truth for the desk menu.
+
+Every tool shown in the header tray, on the home-page desk and in the footer
+comes from TOOLS below. To plug in a new function, append one dict:
+
+    {
+        "slug": "newtool",              # URL key for /tools/newtool/
+        "index": "10",                  # shown on the desk panel badge
+        "name": "New Tool",             # full title
+        "menu": "New",                  # short label in the tray
+        "icon": "scissors",             # id of a sprite symbol in polls/nav.html
+        "tone": "red",                  # red | blue | yellow
+        "size": "pad",                  # "feature" = big panel, "pad" = small
+        "status": "workshop",           # live | workshop
+        "url_name": None,               # reverse name of the real page, if any
+        "anchor": "",
+        "views": [],                    # view names that highlight this tool
+        "image": "desk/img/tool-....webp",
+        "tilt": -0.8,                   # card rotation in degrees
+        "tape": -2,                     # tape strip rotation in degrees
+        "tagline": "...",
+        "description": "...",
+        "features": ["...", "...", "..."],
+        "mock": "polls/tools/_mock_....html",   # preview panel for upcoming tools
+    }
+
+The tray reserves a dashed "+" slot for the next entry, so new tools fit
+without touching base.html or the menu markup.
+"""
+
+TOOLS = [
+    {
+        "slug": "shortener",
+        "index": "01",
+        "name": "Link Shortener",
+        "menu": "Shorten",
+        "icon": "scissors",
+        "tone": "red",
+        "size": "feature",
+        "status": "live",
+        "url_name": "polls:index",
+        "anchor": "#shortener",
+        "views": [
+            "polls:index", "polls:new", "polls:detail", "polls:update",
+            "polls:results", "polls:delete", "polls:short",
+        ],
+        "image": "desk/img/tool-scissors.webp",
+        "tilt": -1.1,
+        "tape": -3,
+        "tagline": "Long URLs, trimmed in one snip.",
+        "description": (
+            "Registered users get 4-character codes like u9.by/aBc7, QR codes, "
+            "click statistics and embeddable counters. Every redirect is logged "
+            "with time, browser, OS and country."
+        ),
+        "features": [
+            "4-5 character readable links (a-z, A-Z, 2-9)",
+            "QR code, snapshot widget and click counter for every link",
+            "Premiere and deprecation dates for time-limited campaigns",
+        ],
+        "mock": None,
+    },
+    {
+        "slug": "webcheck",
+        "index": "02",
+        "name": "Web Checker",
+        "menu": "Webcheck",
+        "icon": "ruler",
+        "tone": "blue",
+        "size": "pad",
+        "status": "live",
+        "url_name": "polls:webchecker",
+        "anchor": "",
+        "views": [
+            "polls:webchecker", "polls:webcheckeradd", "polls:webcheckereditdelete",
+        ],
+        "image": "desk/img/tool-ruler.webp",
+        "tilt": 0.9,
+        "tape": 2,
+        "tagline": "A ruler for your uptime.",
+        "description": (
+            "U9 pings the websites you list on a schedule and notifies you by "
+            "email or Telegram when the response code matches the classes you watch."
+        ),
+        "features": [
+            "Checks from every 15 minutes to once a week",
+            "Notify on 1xx, 2xx, 3xx, 4xx and 5xx code classes",
+            "Cron log and server clock right on the page",
+        ],
+        "mock": None,
+    },
+    {
+        "slug": "fileshare",
+        "index": "03",
+        "name": "File Sharing",
+        "menu": "Files",
+        "icon": "paperclip",
+        "tone": "yellow",
+        "size": "pad",
+        "status": "workshop",
+        "url_name": None,
+        "anchor": "",
+        "views": [],
+        "image": "desk/img/tool-paperclip.webp",
+        "tilt": -0.7,
+        "tape": -2,
+        "tagline": "Papers clipped together, ready to pass.",
+        "description": (
+            "Drop a file on the desk and get a short link that expires when you "
+            "say so. A paperclip, not a platform."
+        ),
+        "features": [
+            "Links that expire on a timer you set",
+            "Inline preview for images, PDFs and text",
+            "No account needed to download",
+        ],
+        "mock": "polls/tools/_mock_fileshare.html",
+    },
+    {
+        "slug": "notifier",
+        "index": "04",
+        "name": "Notifier",
+        "menu": "Notify",
+        "icon": "sticky-note",
+        "tone": "red",
+        "size": "pad",
+        "status": "workshop",
+        "url_name": None,
+        "anchor": "",
+        "views": [],
+        "image": "desk/img/tool-postit.webp",
+        "tilt": 0.8,
+        "tape": 3,
+        "tagline": "Sticky notes that find you.",
+        "description": (
+            "Send notifications to your own devices: an Android home-screen "
+            "widget, a Telegram bot and two email channels per profile."
+        ),
+        "features": [
+            "Android home-screen sticker widget",
+            "Telegram bot and two email channels per profile",
+            "API calls wrapped into a simple short link",
+        ],
+        "mock": "polls/tools/_mock_notifier.html",
+    },
+    {
+        "slug": "torrent",
+        "index": "05",
+        "name": "Torrent Client",
+        "menu": "Torrent",
+        "icon": "pencils",
+        "tone": "blue",
+        "size": "pad",
+        "status": "workshop",
+        "url_name": None,
+        "anchor": "",
+        "views": [],
+        "image": "desk/img/tool-pencils.webp",
+        "tilt": -0.9,
+        "tape": -3,
+        "tagline": "A bright cup of magnets.",
+        "description": (
+            "Queue magnet links and watch them move: seeds, peers, speed and "
+            "progress in one compact panel."
+        ),
+        "features": [
+            "Magnet links and .torrent files",
+            "Queue, pause and resume transfers",
+            "Progress kept between sessions",
+        ],
+        "mock": "polls/tools/_mock_torrent.html",
+    },
+    {
+        "slug": "restore",
+        "index": "06",
+        "name": "Photo Restorer",
+        "menu": "Restore",
+        "icon": "brush",
+        "tone": "yellow",
+        "size": "pad",
+        "status": "workshop",
+        "url_name": None,
+        "anchor": "",
+        "views": [],
+        "image": "desk/img/tool-brush.webp",
+        "tilt": 0.6,
+        "tape": 2,
+        "tagline": "A brush for tired photographs.",
+        "description": (
+            "Bring old scans back: black-and-white colourisation, denoise and "
+            "2x upscale in one pass."
+        ),
+        "features": [
+            "Denoise and de-scratch scanned photos",
+            "Black-and-white to colour",
+            "2x and 4x upscale",
+        ],
+        "mock": "polls/tools/_mock_restore.html",
+    },
+    {
+        "slug": "calcbuilder",
+        "index": "07",
+        "name": "Calc Builder",
+        "menu": "Calc",
+        "icon": "calculator",
+        "tone": "red",
+        "size": "pad",
+        "status": "workshop",
+        "url_name": None,
+        "anchor": "",
+        "views": [],
+        "image": "desk/img/tool-calculator.webp",
+        "tilt": -0.8,
+        "tape": -2,
+        "tagline": "Count on it, then ship it.",
+        "description": (
+            "Build a web calculator for your site without code: pick fields, "
+            "set prices, paste one embed snippet."
+        ),
+        "features": [
+            "Pricing fields, toggles and formulas",
+            "One embed snippet for any site",
+            "Works on mobile out of the box",
+        ],
+        "mock": "polls/tools/_mock_calcbuilder.html",
+    },
+    {
+        "slug": "translator",
+        "index": "08",
+        "name": "Translator",
+        "menu": "Translate",
+        "icon": "stapler",
+        "tone": "blue",
+        "size": "pad",
+        "status": "workshop",
+        "url_name": None,
+        "anchor": "",
+        "views": [],
+        "image": "desk/img/tool-stapler.webp",
+        "tilt": 0.7,
+        "tape": 3,
+        "tagline": "Staple pages together in two languages.",
+        "description": (
+            "Translate text and whole documents, keeping the layout of the "
+            "pages you feed it."
+        ),
+        "features": [
+            "Text and document translation",
+            "Layout-preserving output for PDF and DOCX",
+            "Glossary for product terms",
+        ],
+        "mock": "polls/tools/_mock_translator.html",
+    },
+    {
+        "slug": "vpn",
+        "index": "09",
+        "name": "VPN",
+        "menu": "VPN",
+        "icon": "eraser",
+        "tone": "yellow",
+        "size": "pad",
+        "status": "workshop",
+        "url_name": None,
+        "anchor": "",
+        "views": [],
+        "image": "desk/img/tool-eraser.webp",
+        "tilt": -0.6,
+        "tape": -2,
+        "tagline": "Rub out the wrong eyes.",
+        "description": (
+            "A small, honest VPN switch for your browser and API calls: one "
+            "click to erase your trail."
+        ),
+        "features": [
+            "One-click connect and disconnect",
+            "Server list with live ping",
+            "Kill switch when the tunnel drops",
+        ],
+        "mock": "polls/tools/_mock_vpn.html",
+    },
+]
+
+TOOLS_BY_SLUG = {tool["slug"]: tool for tool in TOOLS}

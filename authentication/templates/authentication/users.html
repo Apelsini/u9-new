@@ -1,34 +1,72 @@
 {% extends 'polls/base.html' %}
-{% block Title %}U9 Users{% endblock %}
-{% block Background %}<div class="vh-200" style="background-image: url('https://u9.by/assets/mainback.jpg'); background-size: cover;">{% endblock %}
-{% block Body %}
-<style>
-   .colortext {
-     color: red; /* Красный цвет выделения */
-   }
-  </style>
-{% if user_list %}
-    <div class="table-responsive">
-<table class="table table-hover">
-  <thead class="thead-light">
-    <tr>
-      <th>Username</th>
-      <th>Email</th>
-      <th>Operations</th>
-    </tr>
-  </thead>
-            {% for profile in user_list %}
-    <tr>
-              <th><b>{{ profile.user.username }}</b>   {% if profile.user.is_staff %} <span class="colortext">(customer)</span>  {% endif %}</th>
-        <th>{{ profile.user.email }}</th>
-            <th><button type="button" class="btn btn-danger" onclick="location.href='{{ profile.get_absolute_url }}'">Open</button> </th>
-        </tr>
-            {% endfor %}
+{% load static %}
+{% block Title %}Users & roles — U9 admin{% endblock %}
 
-</table>
+{% block Body %}
+<section class="page-hero" style="--hero-img: url('{% static 'desk/img/desk.webp' %}');">
+    <div class="wrap page-hero__inner">
+        <span class="page-hero__icon" aria-hidden="true">
+            <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+        </span>
+        <div>
+            <p class="kicker">Admin gear &middot; Users &amp; roles</p>
+            <h1>Users &amp; roles</h1>
+            <p class="page-hero__lead">Open a profile to review its notification channels, link counts and Customer status. Everything admin-related keeps a gear on it.</p>
+            <div class="page-hero__actions">
+                <a class="btn btn--red" href="{% url 'admin:index' %}">
+                    <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+                    Open Django Admin
+                </a>
+            </div>
+        </div>
     </div>
-    if you want to delete user or change user credentials, go to <button type="button" class="btn btn-danger" onclick="location.href='https://u9.by/admin/'">Django Admin</button>
-<br><br>
-    {% endif %}
-    <br><br>
+</section>
+
+<section class="paper-section paper-section--dots">
+    <div class="wrap">
+        {% if user_list %}
+        <div class="table-wrap">
+            <table class="desk-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Username</th>
+                        <th scope="col">Email</th>
+                        <th scope="col">Role</th>
+                        <th scope="col">Operations</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for profile in user_list %}
+                    <tr>
+                        <td><strong>{{ profile.user.username }}</strong></td>
+                        <td>{{ profile.user.email|default:"—" }}</td>
+                        <td>
+                            {% if profile.user.is_superuser %}
+                            <span class="chip chip--red"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg> superuser</span>
+                            {% elif profile.user.is_staff %}
+                            <span class="chip chip--yellow"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg> customer</span>
+                            {% else %}
+                            <span class="chip">user</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <a class="btn btn--sm" href="{{ profile.get_absolute_url }}">
+                                <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+                                Open profile
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="hint mt-sm">To delete a user or change credentials, use <a href="{% url 'admin:index' %}">Django Admin</a> &mdash; every admin function sits behind a gear.</p>
+        {% else %}
+        <div class="empty-state">
+            <svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg>
+            <p><strong>No profiles yet.</strong></p>
+        </div>
+        {% endif %}
+    </div>
+</section>
 {% endblock %}

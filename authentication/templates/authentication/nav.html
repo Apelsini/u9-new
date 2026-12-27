@@ -1,26 +1,5 @@
-<nav class="navbar navbar-expand-lg navbar-light" style="background-color: #34ebd2;">
-  <div class="container container-fluid">
-        <img src="https://u9.by/assets/u9l_sm.png" width="270" height="140">
-          <a class="navbar-brand" href="#"></a>
-  <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarSupportedContent" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
-    <span class="navbar-toggler-icon"></span>
-  </button>
-
-  <div class="collapse navbar-collapse" id="navbarSupportedContent">
-    <ul class="navbar-nav mr-auto">
-      <li class="nav-item">
-          <a class="nav-link" href="{% url 'polls:index' %}" aria-current="page">Home</a>
-        </li>
-      <li class="nav-item">
-        <a class="nav-link" href="{% url 'auth:login' %}">Login</a>
-      </li>
-      <li class="nav-item">
-        <a class="nav-link" href="{%  url 'auth:reset_password' %}">Forgot Password</a>
-      </li>
-              <li class="nav-item">
-        <a class="nav-link" href="{% url 'auth:reg' %}">Register</a>
-      </li>
-    </ul>
-  </div>
-</div>
+<nav class="auth-tabs" aria-label="Account pages">
+    <a href="{% url 'auth:login' %}"{% if request.resolver_match.url_name == 'login' %} aria-current="page"{% endif %}>Log in</a>
+    <a href="{% url 'auth:reg' %}"{% if request.resolver_match.url_name == 'reg' %} aria-current="page"{% endif %}>Register</a>
+    <a href="{% url 'auth:reset_password' %}"{% if request.resolver_match.url_name == 'reset_password' %} aria-current="page"{% endif %}>Forgot password</a>
 </nav>

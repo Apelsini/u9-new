@@ -1,33 +1,46 @@
-{% load static %}
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Frameset//EN" "http://www.w3.org/TR/html4/frameset.dtd">
+{% load static %}<!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta http-equiv="refresh" content="0; URL={{ body_block }}">
-    <title>{% block Title %}{{ body_block }}{% endblock %}</title>
+    <title>Opening {{ body_block }} — U9</title>
+    <meta name="theme-color" content="#17141f">
+    <link rel="icon" href="{% static 'desk/favicon.svg' %}" type="image/svg+xml">
+    <link rel="stylesheet" href="{% static 'desk/app.css' %}">
 </head>
-
-<!-- Start Open Web Analytics Tracker -->
-<script type="text/javascript">
-//<![CDATA[
-var owa_baseUrl = 'https://apps.u9.by/OpenWeb/';
-var owa_cmds = owa_cmds || [];
-owa_cmds.push(['setSiteId', '5152df4310ab10eeb7db3ad63ee2404e']);
-owa_cmds.push(['trackPageView']);
-owa_cmds.push(['trackClicks']);
-
-(function() {
-    var _owa = document.createElement('script'); _owa.type = 'text/javascript'; _owa.async = true;
-    owa_baseUrl = ('https:' == document.location.protocol ? window.owa_baseSecUrl || owa_baseUrl.replace(/http:/, 'https:') : owa_baseUrl );
-    _owa.src = owa_baseUrl + 'modules/base/dist/owa.tracker.js';
-    var _owa_s = document.getElementsByTagName('script')[0]; _owa_s.parentNode.insertBefore(_owa, _owa_s);
-}());
-//]]>
-</script>
-<!-- End Open Web Analytics Code -->
-
-
 <body>
-<br>{{ frame_block }}
+    {% include 'polls/_sprite.html' %}
+    <main class="solo-page">
+        <a class="solo-logo" href="{% url 'polls:index' %}">
+            <span aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-scissors"></use></svg></span>
+            U9.by
+        </a>
+
+        <div class="solo-card">
+            <p class="kicker">On the way</p>
+            <h1>Taking you to the page&hellip;</h1>
+            <p>If nothing happens, <a href="{{ body_block }}">open {{ body_block }}</a>.</p>
+            {{ frame_block }}
+        </div>
+    </main>
+
+    <!-- Open Web Analytics tracker, kept from the original frame template -->
+    <script type="text/javascript">
+    //<![CDATA[
+    var owa_baseUrl = 'https://apps.u9.by/OpenWeb/';
+    var owa_cmds = owa_cmds || [];
+    owa_cmds.push(['setSiteId', '5152df4310ab10eeb7db3ad63ee2404e']);
+    owa_cmds.push(['trackPageView']);
+    owa_cmds.push(['trackClicks']);
+
+    (function() {
+        var _owa = document.createElement('script'); _owa.type = 'text/javascript'; _owa.async = true;
+        owa_baseUrl = ('https:' == document.location.protocol ? window.owa_baseSecUrl || owa_baseUrl.replace(/http:/, 'https:') : owa_baseUrl );
+        _owa.src = owa_baseUrl + 'modules/base/dist/owa.tracker.js';
+        var _owa_s = document.getElementsByTagName('script')[0]; _owa_s.parentNode.insertBefore(_owa, _owa_s);
+    }());
+    //]]>
+    </script>
 </body>
-<html>
+</html>

@@ -1,462 +1,187 @@
 {% extends 'polls/base.html' %}
-{% block Title %}U9 links multitools{% endblock %}
-{% block Background %}<div class="vh-200" style="background-image: url('https://u9.by/assets/mainback.jpg'); background-size: cover;">{% endblock %}
+{% load static %}
+{% block Title %}U9 — nine desk tools for web developers{% endblock %}
+{% block Description %}Nine tools on one comic artist's desk: link shortener, web checker, file sharing, notifier, torrent client, photo restorer, calculator builder, translator and VPN.{% endblock %}
+
 {% block Body %}
-
-<style>
-   .colortext {
-     color: red; /* Красный цвет выделения */
-   }
-
-
-
-</style>
-
-{% if links_list %}
-
-{% if request.user.is_superuser %}
-<legend>Links (click to edit):</legend>
-{% if is_paginated %}
-{% if request.user.is_authenticated %}
-    <style>
-        .card-header .title {
-    font-size: 17px;
-    color: #000;
-}
-.card-header .accicon {
-  float: right;
-  font-size: 20px;
-  width: 1.2em;
-}
-.card-header{
-  cursor: pointer;
-  border-bottom: none;
-}
-.card{
-  border: 1px solid #ddd;
-}
-.card-body{
-  border-top: 1px solid #ddd;
-}
-.card-header:not(.collapsed) .rotate-icon {
-  transform: rotate(180deg);
-}
-    </style>
-
-    <div class="panel-group">
-        <div class="panel panel-default collapsed" data-toggle="panelcollapse" data-target="#panelcollapse1">
-          <div class="panel-heading">
-            <h4 class="panel-title">
-              Filter ↕
-            </h4>
-          </div>
-          <div class="panelcollapse" id="panelcollapse1">
-            <div class="container-fluid">
-              <div class="row">
-                <div class="col">
-                <span>
-    <form id="filter-form" class="form" role="form" method="get" action="{% url 'polls:index' %}">
-<div class="container">  <!-- d-flex flex-row align-content-start flex-wrap bd-highlight mb-3 justify-content-space-around -->
-        <div class="col-md-4 mx-4 my-4 my-sm-4 my-lg-4 bd-highlight rounded">  <!-- removed p-2 justify-content-center -->
-        URL contains:<br>
-            <div class="row">
-        <div class="form-group col-sm-12">
-            <div class="control-group required">
-                <div class="controls">
-
-                    <input class="form-control form-control-sm"  id="filter_url" maxlength="30" name="filter_url" type="text" value={{ filter_url }} />
-
-                </div>
-            </div>
-        </div>
-    </div>
-        </div>
-
-     <div class="col-md-2 mx-2 my-2 my-sm-2 my-lg-3 bd-highlight rounded">
-    Author: <br>
-         <div class="row">
-        <div class="form-group col-sm-12">
-            <div class="control-group required">
-                <div class="controls">
-                 <input class="form-control form-control-sm" id="filter_author" maxlength="30" name="filter_author" type="text" value="{% if 'submit=Filter' in request.build_absolute_uri %}{{ filter_author }}{% else %}{% endif %}" />
-                </div>
-            </div>
-        </div>
-    </div>
-     </div>
-
-    <div class="col-md-2 mx-2 my-2 my-sm-2 my-lg-2 bd-highlight rounded">
-         Date from: <br>
-           <div class="form-group">
-            <div class="control-group required">
-                <div class="controls" style="overflow:hidden;">
-      <input type="text" id="filter_datefrom" class="form-control input-datetimepicker" name="filter_datefrom" data-toggle="datetimepicker" data-target="#filter_datefrom" value="{{ filter_datefrom }}"/>
-<script type="text/javascript">
-         $(function () {
-             $('#filter_datefrom').datetimepicker({
-                 format:'YYYY-MM-DD HH:mm',
-                 inline:true
-             });
-         });
-      </script>
-
-                    </div>
-                </div>
-            </div>
-        </div>
-
-      <div class="col-md-2 mx-2 my-2 my-sm-2 my-lg-2 bd-highlight rounded">
-         Date to: <br>
-           <div class="form-group">
-            <div class="control-group required">
-                <div class="controls" style="overflow:hidden;">
-      <input type="text" id="filter_dateto" class="form-control input-datetimepicker" name="filter_dateto" data-toggle="datetimepicker" data-target="#filter_dateto" value="{{ filter_dateto }}"/>
-<script type="text/javascript">
-         $(function () {
-             $('#filter_dateto').datetimepicker({
-                 format:'YYYY-MM-DD HH:mm',
-                 inline:true
-             });
-         });
-      </script>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-md-1 mx-1 my-1 my-sm-1 my-lg-1 bd-highlight rounded">
-            <br>
-         <p><input class="btn btn-default" type="submit" class="button"
-                  href="?filter_url={{ filter_url }}&filter_author={{ filter_author }}&filter_datefrom={{ filter_datefrom }}&filter_dateto={{ filter_dateto }}&submit=Filter"
-                          name="submit" value="Filter"/></p>
-        </div>
-</div>
-    </form>
-
-
-                </span> <!--collapsible closing -->
-                </div> <!--collapsible closing -->
-              </div> <!--collapsible closing -->
-            </div> <!--collapsible closing -->
-          </div> <!--collapsible closing -->
-       </div> <!--collapsible closing -->
-      </div> <!--collapsible closing -->
-{% endif %}
-
- {% for links in links_list %}
-    <tr>
-        <td colspan="3">
-            <a href="{% url 'polls:detail' links.id %}">
-                {{ links.url_text|slice:':50' }}
-            </a></td> <br>
-        <td >
-            <b>u9.by/{{ links.url_short }}</b>   [{{ links.author }}] {% if links.author.is_staff %} <span class="colortext">(customer)</span>
-            {% endif %} <i>   {{ links.create_date }}</i>
-        </td>
-        <td>
-  <div class="row">
-    <div class="col-sm">
-    </div>
-    <div class="col-sm" align="right">
-                {% if links.author == request.user %}
-            <a href="{% url 'polls:results' links.id %}" type="button" class="btn btn-danger btn-sm">
-                Stats
-            </a>
+<section class="desk" aria-labelledby="desk-title">
+    <div class="wrap">
+        <div class="desk__caption">
+            <p class="kicker">U9.by · nine tools, one desk</p>
+            <h1 id="desk-title">The comic artist&rsquo;s desk for web developers</h1>
+            <p class="desk__lead">Scissors trim your links, a ruler watches uptime, sticky notes ping your phone and an eraser rubs out your address. Pick a tool straight off the desk &mdash; or from the tray above.</p>
+            <div class="desk__actions">
+                <a class="btn btn--red" href="#shortener">
+                    <svg class="icon" aria-hidden="true"><use href="#i-scissors"></use></svg>
+                    Shorten a link
+                </a>
+                {% if request.user.is_authenticated %}
+                <a class="btn" href="{% url 'polls:new' %}">
+                    <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+                    Add new link
+                </a>
+                {% else %}
+                <a class="btn" href="{% url 'auth:reg' %}">Create a desk account</a>
                 {% endif %}
-            <a href="{% url 'polls:delete' links.id %}" type="button" class="btn btn-danger btn-sm">
-                Delete
-            </a>
-    </div>
-  </div>
-        </td> <br>
-    </tr>
-    {% endfor %}
+            </div>
+        </div>
 
-{% if request.user.is_authenticated %}
-<ul class="pagination">
-        {% if page_obj.has_previous %}
-      <li><a href="?filter_url={{ filter_url }}&filter_author={% if 'submit=Filter' in request.build_absolute_uri %}{{ filter_author }}{% else %}{% endif %}&filter_datefrom={{ filter_datefrom }}&filter_dateto={{ filter_dateto }}&submit=Filter&page={{ page_obj.previous_page_number }}">&laquo;</a></li>
-        {% else %}
-      <li class="disabled"><span>&laquo;</span></li>
-        {% endif %}
-        {% for i in paginator.page_range %}
-        {% if page_obj.number == i %}
-        <li class="active"><span>{{ i }} <span class="sr-only">(current)</span></span></li>
-        {% else %}
-        <li><a href="?filter_url={{ filter_url }}&filter_author={% if 'submit=Filter' in request.build_absolute_uri %}{{ filter_author }}{% else %}{% endif %}&filter_datefrom={{ filter_datefrom }}&filter_dateto={{ filter_dateto }}&submit=Filter&page={{ i }}">{{ i }}</a></li>
-        {% endif %}
-        {% endfor %}
-        {% if page_obj.has_next %}
-      <li><a href="?filter_url={{ filter_url }}&filter_author={% if 'submit=Filter' in request.build_absolute_uri %}{{ filter_author }}{% else %}{% endif %}&filter_datefrom={{ filter_datefrom }}&filter_dateto={{ filter_dateto }}&submit=Filter&page={{ page_obj.next_page_number }}">&raquo;</a></li>
-        {% else %}
-      <li class="disabled"><span>&raquo;</span></li>
-        {% endif %}
-  </ul>
-{% else %}
-
-   {% for links in links_list %}
-    <tr>
-        <td colspan="3">
-            <a href="{% url 'polls:detail' links.id %}">
-                {{ links.url_text|slice:':50' }}
-            </a></td> <br>
-        <td >
-            <b>u9.by/{{ links.url_short }}</b>   [{{ links.author }}] {% if links.author.is_staff %} <span class="colortext">(customer)</span>
-            {% endif %} <i>   {{ links.create_date }}</i>
-        </td>
-        <td>
-  <div class="row">
-    <div class="col-sm">
+        <ol class="desk__grid">
+            {% for tool in tools_menu %}
+            <li class="desk__cell desk__cell--{{ tool.size }}">
+                <a class="tool-panel tool-panel--{{ tool.status }}" href="{{ tool.url }}" style="--tilt: {{ tool.tilt }}deg; --tape: {{ tool.tape }}deg; --panel-img: url('{{ tool.image_url }}');">
+                    <span class="tool-panel__top">
+                        <span class="tool-panel__icon" aria-hidden="true">
+                            <svg class="icon" aria-hidden="true"><use href="#i-{{ tool.icon }}"></use></svg>
+                        </span>
+                        <span class="tool-panel__badge">{{ tool.index }} &middot; {{ tool.badge }}</span>
+                    </span>
+                    <span class="tool-panel__body">
+                        <h2 class="tool-panel__name">{{ tool.name }}</h2>
+                        <span class="tool-panel__tagline">{{ tool.tagline }}</span>
+                        <span class="tool-panel__cta">{{ tool.cta }} <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></span>
+                    </span>
+                </a>
+            </li>
+            {% endfor %}
+        </ol>
     </div>
-    <div class="col-sm" align="right">
-                {% if links.author == request.user %}
-            <a href="{% url 'polls:results' links.id %}" type="button" class="btn btn-danger btn-sm">
-                Stats
-            </a>
+</section>
+
+<section class="paper-section paper-section--dots" id="shortener" aria-labelledby="shortener-title">
+    <div class="wrap">
+        <div class="workbench">
+            <header class="workbench__head" style="--hero-img: url('{% static 'desk/img/tool-scissors.webp' %}');">
+                <div class="workbench__title">
+                    <span class="page-hero__icon page-hero__icon--sm" aria-hidden="true">
+                        <svg class="icon" aria-hidden="true"><use href="#i-scissors"></use></svg>
+                    </span>
+                    <div>
+                        <p class="kicker">Tool 01 &middot; Link Shortener</p>
+                        <h2 id="shortener-title">{% if request.user.is_authenticated %}Your links on the desk{% else %}Snip a long link down to size{% endif %}</h2>
+                    </div>
+                </div>
+                <p class="workbench__lead">Links look like u9.by/aBc7, use readable characters only, and keep a QR code, a click counter and a log of every redirect.</p>
+            </header>
+
+            <div class="workbench__body">
+                {% if request.user.is_authenticated %}
+                <div class="workbench__bar">
+                    <p class="workbench__count">
+                        {% if is_paginated %}{{ paginator.count }} link{{ paginator.count|pluralize }} on the desk{% else %}{{ links_list|length }} link{{ links_list|length|pluralize }} on the desk{% endif %}
+                    </p>
+                    <a class="btn btn--red" href="{% url 'polls:new' %}">
+                        <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+                        Add new link
+                    </a>
+                </div>
+
+                <form class="filters" method="get" action="{% url 'polls:index' %}#shortener" role="search" aria-label="Filter links">
+                    <div class="field field--grow">
+                        <label for="filter_url">URL contains</label>
+                        <input type="search" id="filter_url" name="filter_url" maxlength="30" value="{{ filter_url }}" placeholder="github.com, docs…">
+                    </div>
+                    {% if request.user.is_superuser %}
+                    <div class="field">
+                        <label for="filter_author">Author</label>
+                        <input type="text" id="filter_author" name="filter_author" maxlength="30" value="{% if 'submit=Filter' in request.build_absolute_uri %}{{ filter_author }}{% endif %}" placeholder="username">
+                    </div>
+                    {% endif %}
+                    <div class="field">
+                        <label for="filter_datefrom">From</label>
+                        <input type="datetime-local" id="filter_datefrom" name="filter_datefrom" value="{{ filter_datefrom_input }}">
+                    </div>
+                    <div class="field">
+                        <label for="filter_dateto">To</label>
+                        <input type="datetime-local" id="filter_dateto" name="filter_dateto" value="{{ filter_dateto_input }}">
+                    </div>
+                    <div class="field field--actions">
+                        <button class="btn btn--ink btn--sm" type="submit" name="submit" value="Filter">
+                            <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+                            Filter
+                        </button>
+                        <a class="btn btn--ghost btn--sm" href="{% url 'polls:index' %}#shortener">Reset</a>
+                    </div>
+                </form>
+
+                {% if links_list %}
+                <ul class="link-list">
+                    {% for links in links_list %}
+                    <li class="link-card">
+                        <span class="link-card__num" aria-hidden="true">{{ forloop.counter|stringformat:"02d" }}</span>
+                        <div class="link-card__main">
+                            <a class="link-card__short" href="{% url 'polls:short' links.url_short %}">
+                                <svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg>
+                                u9.by/{{ links.url_short }}
+                            </a>
+                            <p class="link-card__url"><a href="{% url 'polls:detail' links.id %}">{{ links.url_text|slice:":70" }}</a></p>
+                            <p class="link-card__meta">
+                                <span class="chip">{{ links.author }}</span>
+                                {% if links.author.is_staff %}<span class="chip chip--red">customer</span>{% endif %}
+                                <time datetime="{{ links.create_date|date:'c' }}">{{ links.create_date|date:"M j, Y · H:i" }}</time>
+                            </p>
+                        </div>
+                        <div class="link-card__actions">
+                            <button class="icon-btn" type="button" data-copy="https://u9.by/{{ links.url_short }}" aria-label="Copy short link u9.by/{{ links.url_short }}" title="Copy short link">
+                                <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                            </button>
+                            {% if links.author == request.user %}
+                            <a class="btn btn--sm btn--blue" href="{% url 'polls:results' links.id %}">
+                                <svg class="icon" aria-hidden="true"><use href="#i-bar-chart"></use></svg>
+                                Stats
+                            </a>
+                            {% endif %}
+                            <a class="btn btn--sm" href="{% url 'polls:detail' links.id %}">
+                                <svg class="icon" aria-hidden="true"><use href="#i-edit"></use></svg>
+                                Details
+                            </a>
+                            {% if links.author == request.user or request.user.is_staff %}
+                            <a class="btn btn--sm" href="{% url 'polls:delete' links.id %}">
+                                <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+                                Delete
+                            </a>
+                            {% endif %}
+                        </div>
+                    </li>
+                    {% endfor %}
+                </ul>
+
+                {% if is_paginated %}
+                <nav class="pager" aria-label="Link pages">
+                    {% if page_obj.has_previous %}
+                    <a href="?filter_url={{ filter_url|urlencode }}&amp;filter_author={{ filter_author|urlencode }}&amp;filter_datefrom={{ filter_datefrom|urlencode }}&amp;filter_dateto={{ filter_dateto|urlencode }}&amp;submit=Filter&amp;page={{ page_obj.previous_page_number }}#shortener" aria-label="Previous page">&laquo; Prev</a>
+                    {% else %}
+                    <span class="is-disabled" aria-hidden="true">&laquo; Prev</span>
+                    {% endif %}
+                    {% for i in paginator.page_range %}
+                        {% if page_obj.number == i %}
+                        <span aria-current="page">{{ i }}</span>
+                        {% else %}
+                        <a href="?filter_url={{ filter_url|urlencode }}&amp;filter_author={{ filter_author|urlencode }}&amp;filter_datefrom={{ filter_datefrom|urlencode }}&amp;filter_dateto={{ filter_dateto|urlencode }}&amp;submit=Filter&amp;page={{ i }}#shortener" aria-label="Page {{ i }}">{{ i }}</a>
+                        {% endif %}
+                    {% endfor %}
+                    {% if page_obj.has_next %}
+                    <a href="?filter_url={{ filter_url|urlencode }}&amp;filter_author={{ filter_author|urlencode }}&amp;filter_datefrom={{ filter_datefrom|urlencode }}&amp;filter_dateto={{ filter_dateto|urlencode }}&amp;submit=Filter&amp;page={{ page_obj.next_page_number }}#shortener" aria-label="Next page">Next &raquo;</a>
+                    {% else %}
+                    <span class="is-disabled" aria-hidden="true">Next &raquo;</span>
+                    {% endif %}
+                </nav>
                 {% endif %}
-            <a href="{% url 'polls:delete' links.id %}" type="button" class="btn btn-danger btn-sm">
-                Delete
-            </a>
-    </div>
-  </div>
-        </td> <br>
-    </tr>
-    {% endfor %}
 
-{% endif %}
-{% endif %}
-
-{% else %}
-{% if request.user.is_authenticated %}
-<legend>Your Links (click to edit):</legend>
-{% if is_paginated %}
- <form id="filter-form" class="form" role="form" method="get" action="{% url 'polls:index' %}">
-<div class="d-flex flex-row align-content-start flex-wrap bd-highlight mb-3 justify-content-space-around">
-        <div class="p-2 justify-content-center col-md-4 mx-4 my-4 my-sm-4 my-lg-4 bd-highlight rounded">
-        URL contains:<br>
-            <div class="row">
-        <div class="form-group col-sm-12">
-            <div class="control-group required">
-                <div class="controls">
-
-                    <input class="form-control form-control-sm"  id="filter_url" maxlength="30" name="filter_url" type="text" value={{ filter_url }} />
-
+                {% else %}
+                <div class="empty-state">
+                    <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+                    <p><strong>No links match these filters.</strong></p>
+                    <p>Reset the filters or shorten a new link.</p>
+                    <a class="btn btn--sm" href="{% url 'polls:index' %}#shortener">Reset filters</a>
                 </div>
-            </div>
-        </div>
-    </div>
-        </div>
-
-    <div class="p-2 justify-content-center col-md-2 mx-2 my-2 my-sm-2 my-lg-2 bd-highlight rounded">
-         Date from: <br>
-           <div class="form-group">
-            <div class="control-group required">
-                <div class="controls">
-      <input type="text" id="filter_datefrom" class="form-control input-datetimepicker" name="filter_datefrom" data-toggle="datetimepicker" data-target="#filter_datefrom" value="{{ filter_datefrom }}"/>
-<script type="text/javascript">
-         $(function () {
-             $('#filter_datefrom').datetimepicker({
-                 format:'YYYY-MM-DD HH:mm'
-             });
-         });
-      </script>
-
-                    </div>
-                </div>
-            </div>
-        </div>
-
-      <div class="p-2 justify-content-center col-md-2 mx-2 my-2 my-sm-2 my-lg-2 bd-highlight rounded">
-         Date to: <br>
-           <div class="form-group">
-            <div class="control-group required">
-                <div class="controls">
-      <input type="text" id="filter_dateto" class="form-control input-datetimepicker" name="filter_dateto" data-toggle="datetimepicker" data-target="#filter_dateto" value="{{ filter_dateto }}"/>
-<script type="text/javascript">
-         $(function () {
-             $('#filter_dateto').datetimepicker({
-                 format:'YYYY-MM-DD HH:mm'
-             });
-         });
-      </script>
-
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="p-2 justify-content-center col-md-1 mx-1 my-1 my-sm-1 my-lg-1 bd-highlight rounded">
-            <br>
-         <p><input class="btn btn-default" type="submit" class="button"
-                  href="?filter_url={{ filter_url }}&filter_author={{ filter_author }}&filter_datefrom={{ filter_datefrom }}&filter_dateto={{ filter_dateto }}&submit=Filter"
-                          name="submit" value="Filter"/></p>
-        </div>
-</div>
-    </form>
-  {% for links in links_list %}
-    <tr>
-        <td colspan="3">
-            <a href="{% url 'polls:detail' links.id %}">
-                {{ links.url_text|slice:':50' }}
-            </a></td> <br>
-        <td >
-            <b>u9.by/{{ links.url_short }}</b>   [{{ links.author }}] {% if links.author.is_staff %} <span class="colortext">(customer)</span>
-            {% endif %} <i>   {{ links.create_date }}</i>
-        </td>
-        <td>
-  <div class="row">
-    <div class="col-sm">
-    </div>
-    <div class="col-sm" align="right">
-                {% if links.author == request.user %}
-            <a href="{% url 'polls:results' links.id %}" type="button" class="btn btn-danger btn-sm">
-                Stats
-            </a>
                 {% endif %}
-            <a href="{% url 'polls:delete' links.id %}" type="button" class="btn btn-danger btn-sm">
-                Delete
-            </a>
-    </div>
-  </div>
-        </td> <br>
-    </tr>
-    {% endfor %}
-            <br>
-  <ul class="pagination">
-        {% if page_obj.has_previous %}
-      <li><a href="?filter_url={{ filter_url }}&filter_datefrom={{ filter_datefrom }}&filter_dateto={{ filter_dateto }}&submit=Filter&page={{ page_obj.previous_page_number }}">&laquo;</a></li>
-        {% else %}
-      <li class="disabled"><span>&laquo;</span></li>
-        {% endif %}
-        {% for i in paginator.page_range %}
-        {% if page_obj.number == i %}
-        <li class="active"><span>{{ i }} <span class="sr-only">(current)</span></span></li>
-        {% else %}
-        <li><a href="?filter_url={{ filter_url }}&filter_datefrom={{ filter_datefrom }}&filter_dateto={{ filter_dateto }}&submit=Filter&page={{ i }}">{{ i }}</a></li>
-        {% endif %}
-        {% endfor %}
-        {% if page_obj.has_next %}
-      <li><a href="?filter_url={{ filter_url }}&filter_datefrom={{ filter_datefrom }}&filter_dateto={{ filter_dateto }}&submit=Filter&page={{ page_obj.next_page_number }}">&raquo;</a></li>
-        {% else %}
-      <li class="disabled"><span>&raquo;</span></li>
-        {% endif %}
-  </ul>
-{% else %}   <!-- customer listing -->
- <form id="filter-form" class="form" role="form" method="get" action="{% url 'polls:index' %}">
-<div class="d-flex flex-row align-content-start flex-wrap bd-highlight mb-3 justify-content-space-around">
-        <div class="p-2 justify-content-center col-md-4 mx-4 my-4 my-sm-4 my-lg-4 bd-highlight rounded">
-        URL contains:<br>
-            <div class="row">
-        <div class="form-group col-sm-12">
-            <div class="control-group required">
-                <div class="controls">
 
-                    <input class="form-control form-control-sm"  id="filter_url" maxlength="30" name="filter_url" type="text" value={{ filter_url }} />
-
-                </div>
-            </div>
-        </div>
-    </div>
-        </div>
-
-    <div class="p-2 justify-content-center col-md-2 mx-2 my-2 my-sm-2 my-lg-2 bd-highlight rounded">
-         Date from: <br>
-           <div class="form-group">
-            <div class="control-group required">
-                <div class="controls">
-      <input type="text" id="filter_datefrom" class="form-control input-datetimepicker" name="filter_datefrom" data-toggle="datetimepicker" data-target="#filter_datefrom" value="{{ filter_datefrom }}"/>
-<script type="text/javascript">
-         $(function () {
-             $('#filter_datefrom').datetimepicker({
-                 format:'YYYY-MM-DD HH:mm'
-             });
-         });
-      </script>
-
-                    </div>
-                </div>
-            </div>
-        </div>
-
-      <div class="p-2 justify-content-center col-md-2 mx-2 my-2 my-sm-2 my-lg-2 bd-highlight rounded">
-         Date to: <br>
-           <div class="form-group">
-            <div class="control-group required">
-                <div class="controls">
-      <input type="text" id="filter_dateto" class="form-control input-datetimepicker" name="filter_dateto" data-toggle="datetimepicker" data-target="#filter_dateto" value="{{ filter_dateto }}"/>
-<script type="text/javascript">
-         $(function () {
-             $('#filter_dateto').datetimepicker({
-                 format:'YYYY-MM-DD HH:mm'
-             });
-         });
-      </script>
-
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="p-2 justify-content-center col-md-1 mx-1 my-1 my-sm-1 my-lg-1 bd-highlight rounded">
-            <br>
-         <p><input class="btn btn-default" type="submit" class="button"
-                  href="?filter_url={{ filter_url }}&filter_author={{ filter_author }}&filter_datefrom={{ filter_datefrom }}&filter_dateto={{ filter_dateto }}&submit=Filter"
-                          name="submit" value="Filter"/></p>
-        </div>
-</div>
-    </form>
- {% for links in links_list %}
-    <tr>
-        <td colspan="3">
-            <a href="{% url 'polls:detail' links.id %}">
-                {{ links.url_text|slice:':50' }}
-            </a></td> <br>
-        <td >
-            <b>u9.by/{{ links.url_short }}</b>   [{{ links.author }}] {% if links.author.is_staff %} <span class="colortext">(customer)</span>
-            {% endif %} <i>   {{ links.create_date }}</i>
-        </td>
-        <td>
-  <div class="row">
-    <div class="col-sm">
-    </div>
-    <div class="col-sm" align="right">
-                {% if links.author == request.user %}
-            <a href="{% url 'polls:results' links.id %}" type="button" class="btn btn-danger btn-sm">
-                Stats
-            </a>
+                {% else %}
+                {% include 'polls/placeholder.html' %}
                 {% endif %}
-            <a href="{% url 'polls:delete' links.id %}" type="button" class="btn btn-danger btn-sm">
-                Delete
-            </a>
+            </div>
+        </div>
     </div>
-  </div>
-        </td> <br>
-    </tr>
-    {% endfor %}
-{% endif %}
-{% endif %}
-<br>
-{% endif %}
-
-{% else %}
-<p>No links avaliable.</p>
-{% endif %}
-{% if request.user.is_authenticated %}
-<br>
-<a href="{% url 'polls:new' %}" type="button" class="btn btn-danger">Add New Link</a>
-<br><br>
-{% endif %}
-
-{% if not request.user.is_authenticated %}
-{% include 'polls/placeholder.html' %}
-{% endif %}
-
-{{ userlist }}
-
-<script type="text/javascript">
-         $(function () {
-             $('#filter_datefrom').datetimepicker('hide');
-             $('#filter_dateto').datetimepicker('hide');
-         });
-      </script>
+</section>
 {% endblock %}

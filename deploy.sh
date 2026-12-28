@@ -29,6 +29,7 @@ rsync -a --delete \
   --exclude 'secrets.json' --exclude 'usrhash.py' --exclude 'iptocc_cache' \
   --exclude 'stderr.log' --exclude 'db.sqlite3' --exclude 'notify.txt' \
   --exclude 'cronlog.txt' --exclude 'locationsrobot.txt' --exclude 'tmp' \
+  --exclude 'file_storage' \
   "$SOURCE" "$DEPLOYPATH"
 
 step "Updating public assets and directories"

@@ -1,0 +1,168 @@
+{% extends 'polls/base.html' %}
+{% load static %}
+{% block Title %}File Sharing — U9{% endblock %}
+{% block Description %}Drop a file on the U9 desk and pass on a short u9.by/3/... link. Files sit in your folder for 48 hours, then delete themselves unless you switch auto-deletion off.{% endblock %}
+
+{% block Body %}
+<section class="page-hero" style="--hero-img: url('{% static 'desk/img/tool-paperclip.webp' %}');">
+    <div class="wrap page-hero__inner">
+        <span class="page-hero__icon" aria-hidden="true">
+            <svg class="icon" aria-hidden="true"><use href="#i-paperclip"></use></svg>
+        </span>
+        <div>
+            <p class="kicker">Tool 03 &middot; File Sharing</p>
+            <h1>File Sharing</h1>
+            <p class="page-hero__lead">Drop a file on the desk and pass on a short link like <strong>u9.by/3/&hellip;</strong>. Files sit in your folder <code>{{ folder_name }}/</code> for {{ ttl_hours }} hours, then delete themselves &mdash; unless you switch auto-deletion off for a file.</p>
+            <div class="page-hero__actions">
+                <span class="status-tag status-tag--live">Live tool &middot; Customers only</span>
+                <a class="btn" href="{% url 'polls:index' %}#shortener">
+                    <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg>
+                    Back to the desk
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="paper-section paper-section--dots paper-section--tight" aria-labelledby="fs-upload-title">
+    <div class="wrap">
+        <div class="section-head">
+            <div>
+                <p class="kicker">New file</p>
+                <h2 id="fs-upload-title">Drop a file on the desk</h2>
+            </div>
+            <p>Every file gets its own short link and its own {{ ttl_hours }}-hour timer. Up to {{ max_upload_mb }} MB per file.</p>
+        </div>
+
+        <form class="panel upload-panel" id="fileshare-form" method="post" action="{% url 'polls:fileshare' %}" enctype="multipart/form-data">
+            {% csrf_token %}
+            <div class="dropzone" id="fileshare-dropzone" data-dropzone>
+                <input class="sr-only" id="fileshare-files" type="file" name="files" multiple>
+                <label class="dropzone__pick" for="fileshare-files">
+                    <span class="dropzone__icon" aria-hidden="true">
+                        <svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg>
+                    </span>
+                    <span class="dropzone__copy">
+                        <strong>Drag &amp; drop a file here</strong>
+                        <span>or click to browse your computer &mdash; several files are fine</span>
+                    </span>
+                </label>
+                <p class="dropzone__picked" id="fileshare-picked" aria-live="polite">No file chosen yet.</p>
+                <button class="btn btn--red" id="fileshare-submit" type="submit">
+                    <svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg>
+                    Upload &amp; get a link
+                </button>
+            </div>
+            <p class="hint">Files are stored privately in your folder and served only through their short link. Auto-deletion after {{ ttl_hours }} hours is on by default &mdash; you can switch it off per file below.</p>
+        </form>
+    </div>
+</section>
+
+<section class="paper-section paper-section--dots" aria-labelledby="fs-files-title">
+    <div class="wrap">
+        <div class="section-head">
+            <div>
+                <p class="kicker">Uploaded before</p>
+                <h2 id="fs-files-title">Files in your folder</h2>
+            </div>
+            <p>{{ rows|length }} file{{ rows|length|pluralize }}{% if rows %} &middot; {{ total_size|filesizeformat }} in <code>{{ folder_name }}/</code>{% endif %}</p>
+        </div>
+
+        {% if rows %}
+        <ul class="fs-list">
+            {% for row in rows %}
+            <li class="fs-file" id="file-{{ row.file.pk }}">
+                <div class="fs-file__top">
+                    <span class="fs-file__icon" aria-hidden="true">
+                        <svg class="icon" aria-hidden="true"><use href="#i-{% if row.file.is_image %}image{% else %}file{% endif %}"></use></svg>
+                    </span>
+                    <div class="fs-file__main">
+                        <strong class="fs-file__name">{{ row.file.original_name }}</strong>
+                        <p class="fs-file__meta">
+                            {{ row.file.size|filesizeformat }} &middot; uploaded {{ row.file.created_at|date:"M j, Y · H:i" }}
+                            {% if row.file.auto_delete and row.file.expires_at %}
+                            &middot; <span class="chip chip--yellow"><svg class="icon chip__icon" aria-hidden="true"><use href="#i-clock"></use></svg>auto-deletes in {{ row.file.expires_at|timeuntil }}</span>
+                            {% else %}
+                            &middot; <span class="chip chip--blue"><svg class="icon chip__icon" aria-hidden="true"><use href="#i-shield"></use></svg>kept until you delete it</span>
+                            {% endif %}
+                        </p>
+                        <p class="fs-file__link">
+                            <a href="{{ row.short_path }}" target="_blank" rel="noopener">u9.by/3/{{ row.share.token }}</a>
+                            <button class="icon-btn" type="button" data-copy="https://u9.by/3/{{ row.share.token }}" aria-label="Copy short link u9.by/3/{{ row.share.token }}" title="Copy short link">
+                                <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                            </button>
+                        </p>
+                    </div>
+                </div>
+
+                <div class="fs-file__bottom">
+                    <div class="fs-file__stats">
+                        <span class="fs-stat">
+                            <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+                            {{ row.downloads|length }} download{{ row.downloads|length|pluralize }}
+                        </span>
+                        <span class="fs-stat">
+                            <svg class="icon" aria-hidden="true"><use href="#i-globe"></use></svg>
+                            {{ row.unique_ips|length }} IP address{{ row.unique_ips|length|pluralize:"es" }}
+                        </span>
+                    </div>
+
+                    <div class="fs-file__actions">
+                        <form method="post" action="{% url 'polls:fileshare_toggle' row.file.pk %}">
+                            {% csrf_token %}
+                            <button class="fs-switch{% if row.file.auto_delete %} is-on{% endif %}" type="submit" role="switch" aria-checked="{{ row.file.auto_delete|yesno:'true,false' }}" title="{% if row.file.auto_delete %}Switch auto-deletion off{% else %}Switch auto-deletion on{% endif %}">
+                                <span class="fs-switch__track" aria-hidden="true"><span class="fs-switch__thumb"></span></span>
+                                <span class="fs-switch__label">Auto-delete: {{ row.file.auto_delete|yesno:"on,off" }}</span>
+                            </button>
+                        </form>
+                        <form method="post" action="{% url 'polls:fileshare_delete' row.file.pk %}" data-confirm="Delete &quot;{{ row.file.original_name }}&quot; now? Its short link will stop working.">
+                            {% csrf_token %}
+                            <button class="icon-btn" type="submit" aria-label="Delete {{ row.file.original_name }}" title="Delete file now">
+                                <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                {% if row.downloads %}
+                <details class="fold fs-file__log">
+                    <summary>Download log &middot; {{ row.downloads|length }} hit{{ row.downloads|length|pluralize }}</summary>
+                    <div class="fold__body">
+                        <div class="table-wrap">
+                            <table class="desk-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">IP address</th>
+                                        <th scope="col">Downloaded at</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for hit in row.downloads %}
+                                    <tr>
+                                        <td><code>{{ hit.ip|default:"unknown" }}</code></td>
+                                        <td>{{ hit.downloaded_at|date:"M j, Y · H:i:s" }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </details>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <div class="empty-state">
+            <svg class="icon" aria-hidden="true"><use href="#i-paperclip"></use></svg>
+            <p><strong>No files yet.</strong></p>
+            <p>Drop the first file above and its short link will appear here.</p>
+        </div>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}
+
+{% block Scripts %}
+<script src="{% static 'desk/fileshare.js' %}" defer></script>
+{% endblock %}

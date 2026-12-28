@@ -19,10 +19,13 @@ from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from polls.models import Leads, Urlentry, Webrecords
+from filestore import services as filestore_services
+from filestore.models import DownloadLog, StoredFile
 
 DEMO_PASSWORD = 'demo1234'
 
@@ -91,6 +94,15 @@ ROBOT_LOG_LINES = [
     '2026-12-26 22:10:42  lookup 198.51.100.77 -> United States (cache miss, 285 ms)',
     '2026-12-27 08:14:02  lookup 192.0.2.18 -> Poland (cache hit)',
     '2026-12-27 08:14:02  lookup 203.0.113.201 -> Netherlands (cache miss, 342 ms)',
+]
+
+# (author, filename, content bytes, hours ago uploaded, auto_delete, download IPs)
+FILES = [
+    ('casey', 'press-kit-2026.txt', b'U9 desk press kit - demo content.\n', 3, True,
+     ['203.0.113.24', '198.51.100.77', '203.0.113.24']),
+    ('casey', 'comic-scripts-v2.txt', b'Episode 1: the paperclip strikes back.\n', 20, True,
+     ['192.0.2.18']),
+    ('casey', 'ink-swatches.txt', b'Swatches kept on the desk until further notice.\n', 40, False, []),
 ]
 
 
@@ -188,6 +200,26 @@ class Command(BaseCommand):
                 code400cb=c400,
                 code500cb=c500,
             )
+
+        for stored in StoredFile.objects.filter(owner__in=list(users.values())):
+            filestore_services.delete_stored_file(stored)
+        for author, filename, content, hours_ago, auto_delete, ips in FILES:
+            upload = SimpleUploadedFile(filename, content, content_type='text/plain')
+            stored = filestore_services.save_upload(users[author], upload)
+            link = filestore_services.create_share_link(stored)
+            created = now - timedelta(hours=hours_ago)
+            expires = created + timedelta(hours=settings.FILESHARE_TTL_HOURS) if auto_delete else None
+            StoredFile.objects.filter(pk=stored.pk).update(
+                created_at=created, auto_delete=auto_delete, expires_at=expires,
+            )
+            for index, ip in enumerate(ips):
+                hit = DownloadLog.objects.create(
+                    share_link=link, ip=ip, user_agent='Mozilla/5.0 (demo seed)',
+                )
+                DownloadLog.objects.filter(pk=hit.pk).update(
+                    downloaded_at=created + timedelta(minutes=7 * (index + 1)),
+                )
+            StoredFile.objects.filter(pk=stored.pk).update(downloads_count=len(ips))
 
         # Runtime log files read by webchecker() and profile_page(); both are gitignored.
         (base_dir / 'cronlog.txt').write_text('\n'.join(CRON_LOG_LINES) + '\n', encoding='utf-8')

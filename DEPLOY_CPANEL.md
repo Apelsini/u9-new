@@ -185,6 +185,7 @@ with your values):
 ```cron
 * * * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.10/bin/python notify.py >> /home/uby/logs/notify.log 2>&1
 */2 * * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.10/bin/python setlocation_records.py >> /home/uby/logs/setlocation.log 2>&1
+0 * * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.10/bin/python purgefiles.py >> /home/uby/logs/files.log 2>&1
 */15 * * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.10/bin/python wc15m.py >> /home/uby/logs/wc.log 2>&1
 0 * * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.10/bin/python wc60m.py >> /home/uby/logs/wc.log 2>&1
 0 */2 * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.10/bin/python wc2h.py >> /home/uby/logs/wc.log 2>&1
@@ -245,6 +246,9 @@ shell before commands.
 | `EMAIL_HOST` / `EMAIL_PORT` / `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | `mail.u9.by` / `465` / `secrets.json` | SMTP settings |
 | `SECRETS_FILE` | `secrets.json` in project root | Alternative secrets location |
 | `IPT_OCC_CACHE_DIR` | `iptocc_cache/` in project root | RIR cache folder |
+| `FILE_STORAGE_ROOT` | `file_storage/` in project root | Private uploads for File Sharing (kept outside `public_html`) |
+| `FILESHARE_TTL_HOURS` | `48` | Hours before an uploaded file auto-deletes |
+| `FILESHARE_MAX_UPLOAD_MB` | `200` | Largest accepted upload |
 
 ## 6. Troubleshooting
 

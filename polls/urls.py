@@ -1,11 +1,17 @@
 from django.urls import path
 from . import views
+from filestore import views as filestore_views
 #limit class views
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse_lazy
 
 app_name = 'polls'
 urlpatterns = [
+    # File sharing (tool 03) and its u9.by/3/<hash> short links
+    path('tools/fileshare/', view=filestore_views.fileshare, name='fileshare'),
+    path('tools/fileshare/<int:pk>/auto-delete/', view=filestore_views.fileshare_toggle, name='fileshare_toggle'),
+    path('tools/fileshare/<int:pk>/delete/', view=filestore_views.fileshare_delete, name='fileshare_delete'),
+    path('3/<str:token>/', view=filestore_views.fileshare_download, name='fileshare_download'),
     path('', view=views.IndexView.as_view(), name='index'),
     path('a/new/', view=login_required(views.create_urls, login_url=reverse_lazy('auth:login')), name='new'),#views.create_urls
     path('a/update/<int:pk>/', view=views.update_urlentry, name="update"),

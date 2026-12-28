@@ -1,0 +1,228 @@
+import shutil
+import tempfile
+from datetime import timedelta
+
+from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from . import services
+from .models import DownloadLog, ShareLink, StoredFile
+
+
+class FileStoreTestCase(TestCase):
+    def setUp(self):
+        self.tempdir = tempfile.mkdtemp()
+        self.storage_override = override_settings(FILE_STORAGE_ROOT=self.tempdir, FILESHARE_TTL_HOURS=48)
+        self.storage_override.enable()
+        self.addCleanup(self._cleanup)
+
+        self.customer = User.objects.create_user('casey', password='x', is_staff=True)
+        self.customer2 = User.objects.create_user('morgan', password='x', is_staff=True)
+        self.regular = User.objects.create_user('demo', password='x')
+        self.client.force_login(self.customer)
+
+    def _cleanup(self):
+        self.storage_override.disable()
+        shutil.rmtree(self.tempdir, ignore_errors=True)
+
+    def upload(self, name='notes.txt', content=b'hello desk', user=None):
+        user = user or self.customer
+        upload = SimpleUploadedFile(name, content, content_type='text/plain')
+        stored = services.save_upload(user, upload)
+        link = services.create_share_link(stored)
+        return stored, link
+
+
+class AccessTests(FileStoreTestCase):
+    def test_anonymous_is_redirected_to_login(self):
+        self.client.logout()
+        response = self.client.get(reverse('polls:fileshare'))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse('auth:login'), response['Location'])
+
+    def test_regular_user_is_locked_out(self):
+        self.client.force_login(self.regular)
+        response = self.client.get(reverse('polls:fileshare'))
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, 'Customers only', status_code=403)
+
+    def test_regular_user_cannot_upload(self):
+        self.client.force_login(self.regular)
+        upload = SimpleUploadedFile('notes.txt', b'x')
+        response = self.client.post(reverse('polls:fileshare'), {'files': [upload]})
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(StoredFile.objects.count(), 0)
+
+    def test_customer_opens_page(self):
+        response = self.client.get(reverse('polls:fileshare'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Drop a file on the desk')
+
+
+class UploadTests(FileStoreTestCase):
+    def test_upload_stores_in_username_folder_and_creates_short_link(self):
+        upload = SimpleUploadedFile('press-kit.txt', b'release kit', content_type='text/plain')
+        response = self.client.post(reverse('polls:fileshare'), {'files': [upload]})
+        self.assertEqual(response.status_code, 302)
+
+        stored = StoredFile.objects.get()
+        self.assertEqual(stored.owner, self.customer)
+        self.assertEqual(stored.original_name, 'press-kit.txt')
+        self.assertTrue(stored.stored_name.startswith('casey/'))
+        self.assertEqual(stored.size, len(b'release kit'))
+        self.assertTrue(stored.auto_delete)
+        self.assertAlmostEqual(
+            (stored.expires_at - stored.created_at).total_seconds(), 48 * 3600, delta=2,
+        )
+        on_disk = services.stored_file_path(stored)
+        self.assertTrue(on_disk.is_file())
+        self.assertEqual(on_disk.read_bytes(), b'release kit')
+
+        link = ShareLink.objects.get(stored_file=stored)
+        self.assertEqual(len(link.token), services.TOKEN_LENGTH)
+        self.assertRegex(link.token, r'^[0-9A-Za-z]+$')
+
+    def test_upload_rejects_empty_and_oversized_files(self):
+        empty = SimpleUploadedFile('empty.txt', b'')
+        with override_settings(FILESHARE_MAX_UPLOAD_BYTES=4):
+            big = SimpleUploadedFile('big.txt', b'0123456789')
+            response = self.client.post(reverse('polls:fileshare'), {'files': [empty, big]})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(StoredFile.objects.count(), 0)
+
+    def test_page_lists_files_and_tokens(self):
+        stored, link = self.upload('comic-scripts.txt')
+        response = self.client.get(reverse('polls:fileshare'))
+        self.assertContains(response, 'comic-scripts.txt')
+        self.assertContains(response, f'u9.by/3/{link.token}')
+        self.assertContains(response, 'Auto-delete: on')
+
+    def test_delete_removes_file_and_link(self):
+        stored, link = self.upload('gone.txt')
+        disk_path = services.stored_file_path(stored)
+        response = self.client.post(reverse('polls:fileshare_delete', args=[stored.pk]))
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(StoredFile.objects.filter(pk=stored.pk).exists())
+        self.assertFalse(disk_path.exists())
+        gone = self.client.get(reverse('polls:fileshare_download', args=[link.token]))
+        self.assertEqual(gone.status_code, 404)
+
+    def test_only_owner_sees_and_touches_their_files(self):
+        stored, _ = self.upload('mine.txt')
+        self.client.force_login(self.customer2)
+        response = self.client.get(reverse('polls:fileshare'))
+        self.assertNotContains(response, 'mine.txt')
+
+        toggle = self.client.post(reverse('polls:fileshare_toggle', args=[stored.pk]))
+        delete = self.client.post(reverse('polls:fileshare_delete', args=[stored.pk]))
+        self.assertEqual(toggle.status_code, 404)
+        self.assertEqual(delete.status_code, 404)
+        stored.refresh_from_db()
+        self.assertTrue(stored.auto_delete)
+
+
+class DownloadTests(FileStoreTestCase):
+    def test_short_link_downloads_and_counts_ip(self):
+        stored, link = self.upload('notes.txt', b'hello desk')
+        url = reverse('polls:fileshare_download', args=[link.token])
+
+        response = self.client.get(url, REMOTE_ADDR='203.0.113.24')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b''.join(response.streaming_content), b'hello desk')
+        self.assertIn('attachment', response['Content-Disposition'])
+
+        logs = DownloadLog.objects.filter(share_link=link)
+        self.assertEqual(logs.count(), 1)
+        self.assertEqual(logs.get().ip, '203.0.113.24')
+        stored.refresh_from_db()
+        self.assertEqual(stored.downloads_count, 1)
+
+        self.client.get(url, REMOTE_ADDR='203.0.113.24')
+        self.client.get(url, HTTP_X_FORWARDED_FOR='198.51.100.9, 10.0.0.1')
+        stored.refresh_from_db()
+        self.assertEqual(stored.downloads_count, 3)
+        self.assertEqual(
+            set(logs.values_list('ip', flat=True)),
+            {'203.0.113.24', '198.51.100.9'},
+        )
+
+    def test_download_works_without_login(self):
+        _, link = self.upload('public.txt', b'open')
+        self.client.logout()
+        response = self.client.get(reverse('polls:fileshare_download', args=[link.token]))
+        self.assertEqual(response.status_code, 200)
+
+    def test_unknown_token_returns_friendly_404(self):
+        response = self.client.get(reverse('polls:fileshare_download', args=['missing1234']))
+        self.assertEqual(response.status_code, 404)
+        self.assertContains(response, 'No file behind this link', status_code=404)
+
+    def test_short_link_route_matches_u9_3_prefix(self):
+        _, link = self.upload('notes.txt')
+        path = reverse('polls:fileshare_download', args=[link.token])
+        self.assertEqual(path, f'/3/{link.token}/')
+
+
+class ExpiryTests(FileStoreTestCase):
+    def test_expired_file_is_deleted_on_download(self):
+        stored, link = self.upload('notes.txt')
+        StoredFile.objects.filter(pk=stored.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
+        disk_path = services.stored_file_path(stored)
+
+        response = self.client.get(reverse('polls:fileshare_download', args=[link.token]))
+        self.assertEqual(response.status_code, 410)
+        self.assertContains(response, 'This file has expired', status_code=410)
+        self.assertFalse(StoredFile.objects.filter(pk=stored.pk).exists())
+        self.assertFalse(disk_path.exists())
+
+    def test_toggle_off_keeps_file_past_its_old_expiry(self):
+        stored, _ = self.upload('notes.txt')
+        self.client.post(reverse('polls:fileshare_toggle', args=[stored.pk]))
+        stored.refresh_from_db()
+        self.assertFalse(stored.auto_delete)
+        self.assertIsNone(stored.expires_at)
+
+        # Simulate old expiry passing: file must survive the purge.
+        StoredFile.objects.filter(pk=stored.pk).update(expires_at=timezone.now() - timedelta(days=7))
+        self.client.post(reverse('polls:fileshare_toggle', args=[stored.pk]))
+        stored.refresh_from_db()
+        self.assertTrue(stored.auto_delete)
+        self.assertGreater(stored.expires_at, timezone.now() + timedelta(hours=47))
+
+    def test_toggle_off_then_purge_keeps_file(self):
+        stored, _ = self.upload('kept.txt')
+        services.set_auto_delete(stored, False)
+        self.assertEqual(services.purge_expired_files(now=timezone.now() + timedelta(days=30)), 0)
+        self.assertTrue(StoredFile.objects.filter(pk=stored.pk).exists())
+        self.assertTrue(services.stored_file_path(stored).is_file())
+
+    def test_purge_removes_expired_files_and_command_runs(self):
+        expired, _ = self.upload('old.txt')
+        kept, _ = self.upload('new.txt')
+        StoredFile.objects.filter(pk=expired.pk).update(expires_at=timezone.now() - timedelta(minutes=5))
+        expired_path = services.stored_file_path(expired)
+
+        call_command('purge_expired_files')
+        self.assertFalse(StoredFile.objects.filter(pk=expired.pk).exists())
+        self.assertFalse(expired_path.exists())
+        self.assertTrue(StoredFile.objects.filter(pk=kept.pk).exists())
+
+    def test_page_visit_purges_expired_files(self):
+        stored, _ = self.upload('old.txt')
+        StoredFile.objects.filter(pk=stored.pk).update(expires_at=timezone.now() - timedelta(minutes=5))
+        response = self.client.get(reverse('polls:fileshare'))
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(StoredFile.objects.filter(pk=stored.pk).exists())
+
+
+class TokenTests(TestCase):
+    def test_tokens_are_unique_short_hashes(self):
+        tokens = {services.make_token(7, nonce=f'n{i}') for i in range(200)}
+        self.assertEqual(len(tokens), 200)
+        for token in tokens:
+            self.assertEqual(len(token), services.TOKEN_LENGTH)
+            self.assertRegex(token, r'^[0-9A-Za-z]+$')

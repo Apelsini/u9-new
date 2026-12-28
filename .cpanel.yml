@@ -12,7 +12,7 @@ deployment:
     - export VIRTUALENV=/home/uby/virtualenv/website4/3.10/
     - /usr/bin/test -f $DEPLOYPATH/polls/usrhash.py || { echo "Missing server-only $DEPLOYPATH/polls/usrhash.py - see DEPLOY_CPANEL.md 2.2.1"; exit 1; }
     - /usr/bin/test -f $DEPLOYPATH/secrets.json || { echo "Missing server-only $DEPLOYPATH/secrets.json - see DEPLOY_CPANEL.md 2.2"; exit 1; }
-    - /usr/bin/rsync -a --delete --exclude '.git' --exclude '.idea' --exclude '__pycache__' --exclude '*.pyc' --exclude 'secrets.json' --exclude 'usrhash.py' --exclude 'iptocc_cache' --exclude 'stderr.log' --exclude 'db.sqlite3' --exclude 'notify.txt' --exclude 'cronlog.txt' --exclude 'locationsrobot.txt' --exclude 'tmp' $SOURCE $DEPLOYPATH
+    - /usr/bin/rsync -a --delete --exclude '.git' --exclude '.idea' --exclude '__pycache__' --exclude '*.pyc' --exclude 'secrets.json' --exclude 'usrhash.py' --exclude 'iptocc_cache' --exclude 'stderr.log' --exclude 'db.sqlite3' --exclude 'notify.txt' --exclude 'cronlog.txt' --exclude 'locationsrobot.txt' --exclude 'tmp' --exclude 'file_storage' $SOURCE $DEPLOYPATH
     - /bin/mkdir -p $PUBLICHTML/assets $PUBLICHTML/static $PUBLICHTML/media $DEPLOYPATH/tmp
     - /bin/cp -a $DEPLOYPATH/assets/. $PUBLICHTML/assets/
     - $VIRTUALENV/bin/pip install --no-input --disable-pip-version-check --timeout 30 --retries 2 -r $DEPLOYPATH/requirements.txt

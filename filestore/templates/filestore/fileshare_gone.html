@@ -1,0 +1,37 @@
+{% extends 'polls/base.html' %}
+{% load static %}
+{% block Title %}{% if reason == 'expired' %}File expired{% else %}File not found{% endif %} — U9 File Sharing{% endblock %}
+{% block Description %}This U9 file link is no longer available.{% endblock %}
+
+{% block Body %}
+<section class="page-hero" style="--hero-img: url('{% static 'desk/img/tool-paperclip.webp' %}');">
+    <div class="wrap page-hero__inner">
+        <span class="page-hero__icon" aria-hidden="true">
+            <svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg>
+        </span>
+        <div>
+            <p class="kicker">U9 &middot; File Sharing</p>
+            <h1>{% if reason == 'expired' %}This file has expired{% else %}No file behind this link{% endif %}</h1>
+            <p class="page-hero__lead">
+                {% if reason == 'expired' %}
+                The owner left automatic deletion on, so the file was removed 48 hours after upload and the short link stopped working.
+                {% else %}
+                The short link is wrong, or the owner deleted the file. Files on U9 live in the uploader&rsquo;s folder only while their link is valid.
+                {% endif %}
+            </p>
+            <div class="page-hero__actions">
+                <a class="btn btn--red" href="{% url 'polls:index' %}#shortener">
+                    <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg>
+                    Back to the desk
+                </a>
+                {% if not request.user.is_authenticated %}
+                <a class="btn" href="{% url 'auth:login' %}">
+                    <svg class="icon" aria-hidden="true"><use href="#i-log-in"></use></svg>
+                    Log in
+                </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

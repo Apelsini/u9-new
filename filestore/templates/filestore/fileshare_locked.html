@@ -1,0 +1,49 @@
+{% extends 'polls/base.html' %}
+{% load static %}
+{% block Title %}File Sharing — customers only — U9{% endblock %}
+{% block Description %}File Sharing on the U9 desk is available to customers.{% endblock %}
+
+{% block Body %}
+<section class="page-hero" style="--hero-img: url('{% static 'desk/img/tool-paperclip.webp' %}');">
+    <div class="wrap page-hero__inner">
+        <span class="page-hero__icon" aria-hidden="true">
+            <svg class="icon" aria-hidden="true"><use href="#i-paperclip"></use></svg>
+        </span>
+        <div>
+            <p class="kicker">Tool 03 &middot; File Sharing</p>
+            <h1>Customers only</h1>
+            <p class="page-hero__lead">File Sharing is part of U9 Customer status. You are signed in, but this account is still a regular user, so the desk does not open the file folder for it yet.</p>
+            <div class="page-hero__actions">
+                {% if user_profile_url %}
+                <a class="btn btn--red" href="{{ user_profile_url }}">
+                    <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+                    Open my profile
+                </a>
+                {% endif %}
+                <a class="btn" href="{% url 'polls:index' %}#shortener">
+                    <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg>
+                    Back to the desk
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="paper-section paper-section--dots">
+    <div class="wrap wrap--narrow">
+        <div class="panel form-panel">
+            <h2 class="panel__title">
+                <svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>
+                How to unlock File Sharing
+            </h2>
+            <p>Customer status opens File Sharing, snapshots, premiere dates, partner ads and unlimited web checks. Open your profile and enter the codeword from the admin on the Customer status page &mdash; the switch is instant.</p>
+            <div class="form-actions">
+                {% if user_profile_url %}
+                <a class="btn btn--red" href="{{ user_profile_url }}">Open my profile</a>
+                {% endif %}
+                <a class="btn btn--ghost" href="{% url 'polls:index' %}#shortener">Back to the desk</a>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

@@ -15,6 +15,9 @@ stderr.log
 iptocc_cache/
 db.sqlite3
 
+# Private uploads for desk tools (file sharing); created at runtime, never deployed.
+file_storage/
+
 # Local preview virtualenv (created for the desk dev preview; never deployed)
 .venv/
 

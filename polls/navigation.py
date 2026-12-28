@@ -97,24 +97,27 @@ TOOLS = [
         "icon": "paperclip",
         "tone": "yellow",
         "size": "pad",
-        "status": "workshop",
-        "url_name": None,
+        "status": "live",
+        "url_name": "polls:fileshare",
         "anchor": "",
-        "views": [],
+        "views": [
+            "polls:fileshare", "polls:fileshare_toggle", "polls:fileshare_delete",
+        ],
         "image": "desk/img/tool-paperclip.webp",
         "tilt": -0.7,
         "tape": -2,
         "tagline": "Papers clipped together, ready to pass.",
         "description": (
-            "Drop a file on the desk and get a short link that expires when you "
-            "say so. A paperclip, not a platform."
+            "Drop a file on the desk and pass on a short u9.by/3/... link. Files "
+            "sit in your own folder for 48 hours, then delete themselves - unless "
+            "you switch auto-deletion off. A paperclip, not a platform."
         ),
         "features": [
-            "Links that expire on a timer you set",
-            "Inline preview for images, PDFs and text",
-            "No account needed to download",
+            "Short links like u9.by/3/... unique to every file",
+            "48-hour auto-delete with a per-file switch to turn it off",
+            "Download counter and IP log for every file",
         ],
-        "mock": "polls/tools/_mock_fileshare.html",
+        "mock": None,
     },
     {
         "slug": "notifier",

@@ -24,7 +24,8 @@ def desk(request):
         item = dict(tool)
         item["url"] = _tool_url(tool)
         item["image_url"] = static(tool["image"])
-        item["badge"] = "Live" if tool["status"] == "live" else "In the workshop"
+        item["panel_index"] = str(int(tool["index"]))
+        item["badge"] = "Live" if tool["status"] == "live" else "under development"
         item["cta"] = "Open tool" if tool["status"] == "live" else "Peek inside"
         item["active"] = current_view in tool.get("views", []) or (
             current_view == "polls:tool" and current_slug == tool["slug"]

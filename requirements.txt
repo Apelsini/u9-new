@@ -1,7 +1,7 @@
 # Python 3.9 - 3.12 on cPanel (Django 4.2 LTS supports Python 3.8-3.12).
-# IP-to-country lookups no longer need the PyPI `iptocc`/pandas/numpy stack:
-# ./iptocc.py is a standard-library replacement, which removes the OpenBLAS
-# "pthread_create failed ... Resource temporarily unavailable" crash on cPanel.
+# Click locations use an HTTPS GeoIP service with a database-backed cache.
+# qrcode[pil] renders QR PNGs locally; site thumbnails use host-installed Chromium.
 Django==4.2.26
 psycopg2-binary==2.9.10
 requests==2.32.3
+qrcode[pil]>=8.2,<9

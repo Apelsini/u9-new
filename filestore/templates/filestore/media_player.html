@@ -1,0 +1,50 @@
+{% extends 'polls/base.html' %}
+{% load static %}
+{% block Title %}Play {{ media_name }} — U9{% endblock %}
+{% block Description %}Play your downloaded media file in the browser.{% endblock %}
+{% block Body %}
+<section class="page-hero">
+    <div class="wrap page-hero__inner">
+        <span class="page-hero__icon" aria-hidden="true"><svg class="icon"><use href="#i-download"></use></svg></span>
+        <div>
+            <p class="kicker">U9 media player</p>
+            <h1>{{ media_name }}</h1>
+            <p class="page-hero__lead">{{ media_size|filesizeformat }} · plays directly from your private download.</p>
+            <div class="page-hero__actions">
+                <a class="btn" href="{{ back_url }}"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg>Back to downloads</a>
+            </div>
+        </div>
+    </div>
+</section>
+<section class="paper-section paper-section--dots">
+    <div class="wrap wrap--narrow">
+        <section class="panel media-player" data-media-player aria-label="Media player">
+            {% if media_kind == 'video' %}
+            <video class="media-player__surface" data-media preload="metadata" playsinline controls aria-label="{{ media_name }}">
+                <source src="{{ stream_url }}" type="{{ content_type }}">
+                Your browser cannot play this video format.
+            </video>
+            {% else %}
+            <div class="media-player__audio-art" aria-hidden="true">AUDIO</div>
+            <audio class="media-player__surface" data-media preload="metadata" controls aria-label="{{ media_name }}">
+                <source src="{{ stream_url }}" type="{{ content_type }}">
+                Your browser cannot play this audio format.
+            </audio>
+            {% endif %}
+            <div class="media-player__controls">
+                <button class="btn btn--red" type="button" data-play aria-label="Play media">Play</button>
+                <label class="sr-only" for="media-seek">Playback position</label>
+                <input id="media-seek" class="media-player__seek" type="range" min="0" max="1000" value="0" step="1" data-seek>
+                <span class="media-player__time" data-time aria-live="off">0:00 / 0:00</span>
+                <label class="sr-only" for="media-speed">Playback speed</label>
+                <select id="media-speed" data-speed aria-label="Playback speed">
+                    <option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+                </select>
+                {% if media_kind == 'video' %}<button class="btn btn--ghost" type="button" data-fullscreen>Full screen</button>{% endif %}
+            </div>
+            <p class="media-player__message" data-message role="status">Ready to play.</p>
+        </section>
+    </div>
+</section>
+{% endblock %}
+{% block Scripts %}<script src="{% static 'desk/media-player.js' %}" defer></script>{% endblock %}

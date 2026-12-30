@@ -21,7 +21,7 @@ from django.db.models import F
 from django.utils import timezone
 from django.utils.text import get_valid_filename
 
-from .models import DownloadLog, ShareLink, StoredFile
+from .models import DownloadLog, ShareLink, StoredFile, TorrentJob
 
 TOKEN_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
 TOKEN_LENGTH = 11
@@ -97,7 +97,13 @@ def purge_expired_files(now=None):
     expired = StoredFile.objects.filter(auto_delete=True, expires_at__isnull=False, expires_at__lte=now)
     removed = 0
     for stored in expired.iterator():
-        delete_stored_file(stored)
+        job = TorrentJob.objects.filter(delivery_file=stored).first()
+        if job is not None:
+            from .torrent_services import delete_torrent_job
+
+            delete_torrent_job(job)
+        else:
+            delete_stored_file(stored)
         removed += 1
     return removed
 

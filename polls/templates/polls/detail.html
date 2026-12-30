@@ -10,7 +10,7 @@
         </span>
         <div>
             <p class="kicker">Tool 01 &middot; Link Shortener &middot; link details</p>
-            <h1>u9.by/{{ urlentry.url_short }}</h1>
+            <h1><span class="short-link">u9.by/{{ urlentry.url_short }}</span></h1>
             <p class="page-hero__lead">{{ urlentry.url_text|truncatechars:110 }}</p>
             <div class="page-hero__actions">
                 <a class="btn btn--red" href="{% url 'polls:short' urlentry.url_short %}" target="_blank" rel="noopener">
@@ -48,8 +48,8 @@
                         Scan &amp; share
                     </h2>
                     <div class="qr-box">
-                        <img src="{{ urlentry.qr_code }}" width="150" height="150" alt="QR code for u9.by/{{ urlentry.url_short }}">
-                        <a class="qr-box__short" href="{% url 'polls:short' urlentry.url_short %}">u9.by/{{ urlentry.url_short }}</a>
+                        <img src="{% url 'polls:qr_code' urlentry.url_short %}" width="150" height="150" alt="QR code for u9.by/{{ urlentry.url_short }}">
+                        <a class="qr-box__short short-link" href="{% url 'polls:short' urlentry.url_short %}">u9.by/{{ urlentry.url_short }}</a>
                         <button class="btn btn--sm" type="button" data-copy="https://u9.by/{{ urlentry.url_short }}">
                             <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
                             Copy short link
@@ -151,11 +151,11 @@
                         <div class="fold__body">
                             <p><strong>HTML code:</strong></p>
                             <pre class="code">&lt;a href="https://u9.by/{{ urlentry.url_short }}"&gt;
-  &lt;img src="{{ urlentry.snapshot }}" width="204" height="152" alt="snapshot"&gt;
+  &lt;img src="https://u9.by{% url 'polls:snapshot_image' urlentry.pk %}" width="204" height="152" alt="snapshot"&gt;
 &lt;/a&gt;</pre>
                             <p><strong>Result:</strong></p>
                             <a href="{% url 'polls:short' urlentry.url_short %}">
-                                <img class="snapshot" src="{{ urlentry.snapshot }}" width="204" height="152" alt="Snapshot of {{ urlentry.url_text }}">
+                                <img class="snapshot" src="{% url 'polls:snapshot_image' urlentry.pk %}" width="204" height="152" alt="Snapshot of {{ urlentry.url_text }}">
                             </a>
                         </div>
                     </details>
@@ -195,15 +195,15 @@
                         <div class="col-6">
                             <div class="field">
                                 <span class="field__label">Snapshot of the destination</span>
-                                <img class="snapshot" src="{{ urlentry.snapshot }}" width="204" height="152" alt="Snapshot of {{ urlentry.url_text }}">
-                                <p><a href="{{ urlentry.snapshot }}" target="_blank" rel="noopener">See the snapshot in full size</a></p>
+                                <img class="snapshot" src="{% url 'polls:snapshot_image' urlentry.pk %}" width="204" height="152" alt="Snapshot of {{ urlentry.url_text }}">
+                                <p><a href="{% url 'polls:snapshot_image' urlentry.pk %}" target="_blank" rel="noopener">See the snapshot in full size</a></p>
                             </div>
                         </div>
                         <div class="col-6">
                             <div class="field">
                                 <span class="field__label">Partner ads preview</span>
                                 {% if urlentry.partner_ads %}
-                                <img class="snapshot" src="https://api.screenshotmachine.com?key=7a0150&amp;url={{ urlentry.partner_ads }}&amp;dimension=1024x768" width="204" height="152" alt="Preview of the partner ads frame">
+                                <p class="hint">Partner ad destinations are not fetched for preview.</p>
                                 {% else %}
                                 <p class="hint">No partner ads attached &mdash; short link redirects straight to the destination.</p>
                                 {% endif %}

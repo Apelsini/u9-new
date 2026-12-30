@@ -1756,11 +1756,12 @@ textarea::placeholder {
 }
 
 .link-card__short {
-  font-family: var(--font-display);
+  font-family: 'Comic Sans MS', 'Comic Sans', 'Comic Neue', sans-serif;
   font-weight: 400;
-  letter-spacing: 0.05em;
+  letter-spacing: 0;
+  text-transform: none;
   font-size: 1.35rem;
-  line-height: 1.1;
+  line-height: 1.2;
   color: var(--ink);
   text-decoration: none;
   display: inline-flex;
@@ -1948,10 +1949,11 @@ textarea::placeholder {
 }
 
 .qr-box__short {
-  font-family: var(--font-display);
-  letter-spacing: 0.05em;
+  font-family: 'Comic Sans MS', 'Comic Sans', 'Comic Neue', sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
   font-size: 1.45rem;
-  line-height: 1.1;
+  line-height: 1.2;
   text-decoration: none;
   color: var(--ink);
 }
@@ -2019,6 +2021,13 @@ textarea::placeholder {
 
 /* ---------- Statistics ---------- */
 
+.short-link {
+  font-family: 'Comic Sans MS', 'Comic Sans', 'Comic Neue', sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+  font-variant: normal;
+}
+
 .stat-strip {
   display: flex;
   flex-wrap: wrap;
@@ -2068,6 +2077,77 @@ textarea::placeholder {
   .tables-grid {
     grid-template-columns: 1fr;
   }
+}
+
+.infographic-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(0.9rem, 2vw, 1.25rem);
+  align-items: start;
+}
+
+.infographic-card {
+  min-width: 0;
+}
+
+.chart-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chart-row {
+  display: grid;
+  grid-template-columns: minmax(5rem, 0.8fr) minmax(5rem, 2fr) 2rem;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.chart-row__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.chart-track {
+  height: 0.8rem;
+  overflow: hidden;
+  border: 1.5px solid var(--ink-line);
+  border-radius: 999px;
+  background: var(--paper-2);
+}
+
+.chart-bar {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--red);
+}
+
+.chart-bar--blue { background: var(--blue); }
+.chart-bar--red { background: var(--red-deep); }
+
+.chart-row__value {
+  text-align: right;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.recent-clicks {
+  margin-top: 1.25rem;
+}
+
+.click-detail {
+  color: var(--ink-soft);
+}
+
+@media (max-width: 900px) {
+  .infographic-grid { grid-template-columns: 1fr; }
 }
 
 .table-card .panel__title {
@@ -3691,6 +3771,295 @@ textarea::placeholder {
 
   .fs-file__actions {
     margin-left: 0;
+    width: 100%;
+  }
+}
+
+/* ---------- Torrent queue ---------- */
+.torrent-notice {
+  margin-bottom: 1rem;
+}
+
+.torrent-notice h2 {
+  margin: 0 0 0.6rem;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+}
+
+.torrent-notice ul {
+  margin: 0;
+  padding-left: 1.25rem;
+  line-height: 1.55;
+}
+
+.torrent-upload {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.torrent-upload__label {
+  font-weight: 800;
+}
+
+.torrent-upload__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.torrent-upload__controls input {
+  min-width: min(100%, 18rem);
+  flex: 1;
+}
+
+.torrent-upload .hint {
+  margin: 0;
+}
+
+.torrent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.torrent-job {
+  min-width: 0;
+  padding: clamp(1rem, 2.2vw, 1.4rem);
+  border: var(--border);
+  border-radius: var(--radius);
+  background: var(--paper-3);
+  box-shadow: var(--shadow);
+}
+
+.torrent-job__head,
+.torrent-job__identity,
+.torrent-job__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.torrent-job__head {
+  justify-content: space-between;
+}
+
+.torrent-job__identity {
+  min-width: 0;
+}
+
+.torrent-job__identity h3 {
+  margin: 0 0 0.4rem;
+  overflow-wrap: anywhere;
+  font-family: var(--font-display);
+  font-size: clamp(1.15rem, 2vw, 1.45rem);
+}
+
+.torrent-job__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.7rem;
+  height: 2.7rem;
+  border: var(--border);
+  border-radius: 10px;
+  background: var(--blue);
+  color: var(--paper-3);
+}
+
+.torrent-job__icon .icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.torrent-job__size,
+.torrent-job__status,
+.torrent-job__message {
+  margin: 0.55rem 0;
+}
+
+.torrent-job__size {
+  flex: none;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.torrent-job__status {
+  color: var(--ink-line);
+  font-weight: 700;
+}
+
+.torrent-job__message {
+  color: var(--red-deep);
+  font-weight: 700;
+}
+
+.torrent-job__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.8rem;
+}
+
+.torrent-job__progress label {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.torrent-job__progress progress {
+  width: 100%;
+  height: 0.9rem;
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper);
+  accent-color: var(--blue);
+}
+
+.torrent-job__progress progress::-webkit-progress-bar {
+  background: var(--paper);
+}
+
+.torrent-job__progress progress::-webkit-progress-value {
+  background: var(--blue);
+}
+
+.torrent-job__progress progress::-moz-progress-bar {
+  background: var(--blue);
+}
+
+.torrent-job__actions {
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+
+.torrent-job__actions form,
+.torrent-job__order form {
+  margin: 0;
+}
+
+.torrent-job__order {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.torrent-job [hidden] {
+  display: none !important;
+}
+
+@media (max-width: 560px) {
+  .torrent-upload__controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .torrent-upload__controls input,
+  .torrent-upload__controls .btn {
+    width: 100%;
+  }
+
+  .torrent-job__head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .torrent-job__actions > a,
+  .torrent-job__actions > form,
+  .torrent-job__actions > form .btn {
+    width: 100%;
+  }
+}
+
+/* ---------- Browser media player ---------- */
+.media-player {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.media-player__surface {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--ink);
+  object-fit: contain;
+}
+
+.media-player__audio-art {
+  display: grid;
+  min-height: 10rem;
+  place-items: center;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--blue);
+  color: var(--paper-3);
+  font-family: var(--font-display);
+  font-size: 2rem;
+}
+
+.media-player__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.media-player__seek {
+  flex: 1 1 10rem;
+  accent-color: var(--red);
+}
+
+.media-player__time {
+  min-width: 6.5rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.media-player__controls select {
+  width: auto;
+  min-height: 2.5rem;
+}
+
+.media-player__message {
+  min-height: 1.5em;
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.torrent-job__media {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  flex-basis: 100%;
+}
+
+.torrent-job__media a {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .media-player__controls > * {
+    width: 100%;
+  }
+
+  .media-player__controls .media-player__seek {
+    flex-basis: 100%;
+  }
+
+  .torrent-job__media a {
     width: 100%;
   }
 }

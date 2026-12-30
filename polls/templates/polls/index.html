@@ -110,7 +110,7 @@
                     <li class="link-card">
                         <span class="link-card__num" aria-hidden="true">{{ forloop.counter|stringformat:"02d" }}</span>
                         <div class="link-card__main">
-                            <a class="link-card__short" href="{% url 'polls:short' links.url_short %}">
+                            <a class="link-card__short short-link" href="{% url 'polls:short' links.url_short %}">
                                 <svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg>
                                 u9.by/{{ links.url_short }}
                             </a>

@@ -185,13 +185,17 @@ STATICFILES_DIRS = [BASE_DIR / 'assets', BASE_DIR / 'static']
 PUBLIC_HTML = Path(os.environ.get('PUBLIC_HTML', '/home/uby/public_html'))
 STATIC_ROOT = os.environ.get('STATIC_ROOT', str(PUBLIC_HTML / 'static'))
 MEDIA_URL = '/media/'
-MEDIA_ROOT = os.environ.get('MEDIA_ROOT', str(PUBLIC_HTML / 'media'))
+MEDIA_ROOT = os.environ.get(
+    'MEDIA_ROOT',
+    str((BASE_DIR / 'media') if DEBUG else (PUBLIC_HTML / 'media')),
+)
 
 # Private file storage for desk tools (file sharing now, torrent client later).
 # Kept outside public_html so uploads are only reachable through short links.
 FILE_STORAGE_ROOT = Path(os.environ.get('FILE_STORAGE_ROOT', str(BASE_DIR / 'file_storage')))
 FILESHARE_TTL_HOURS = int(os.environ.get('FILESHARE_TTL_HOURS', '48'))
 FILESHARE_MAX_UPLOAD_BYTES = int(os.environ.get('FILESHARE_MAX_UPLOAD_MB', '200')) * 1024 * 1024
+PUBLIC_SITE_URL = os.environ.get('PUBLIC_SITE_URL', 'https://u9.by').rstrip('/')
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/3.2/ref/settings/#default-auto-field

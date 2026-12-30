@@ -18,7 +18,8 @@ import time
 from datetime import datetime, date, timedelta
 from django.shortcuts import render
 from django.contrib.auth import get_user_model
-from iptocc import get_country_code
+from .geolocation import location_for_ip
+from .snapshots import delete_snapshot
 from django.conf import settings
 from .navigation import TOOLS, TOOLS_BY_SLUG
 import json
@@ -35,25 +36,6 @@ def countme(iter):
 def is_customer(user_id):
     return User.objects.filter(pk=user_id, is_staff=True).exists()
 
-
-def setlocation(iptext):
-    #invoke the slow get_country_code function
-    iploc="not found"
-    link = Leads.objects.filter(follower_fromwhere=iptext).order_by("-follow_date").first()
-    if link is not None and link.location not in ("", "unrecognized", "not found"):
-        return link.location
-    try:
-        iploc=get_country_code(iptext)
-    except Exception:
-        iploc="not found"
-    return iploc
-
-def setlocation_lazy(iptext):
-    #doesn't invoke the slow get_country_code function
-    link = Leads.objects.filter(follower_fromwhere=iptext).order_by("-follow_date").first()
-    if link is not None and link.location not in ("", "unrecognized", "not found"):
-        return link.location
-    return "not found"
 
 # Create your views here.
 class IndexView(generic.ListView):    #Class-Based View
@@ -161,8 +143,8 @@ class CreateUrlentry(generic.CreateView):
             form.instance.url_short = Urlentry.num_to_sym_registered(form.instance.url_id)
         else:
             form.instance.url_short = Urlentry.num_to_sym_unregistered(form.instance.url_id)
-        form.instance.snapshot = 'https://api.screenshotmachine.com?key=7a0150&url='+cd['url_text']+'&dimension=1024x768'
-        form.instance.qr_code = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data='+cd['url_text']
+        form.instance.snapshot = ''
+        form.instance.qr_code = reverse('polls:qr_code', args=[form.instance.url_short])
         form.instance.datetime_available_from = now
         form.instance.datetime_available_to = now
         form.instance.partner_ads = ''
@@ -245,76 +227,55 @@ def results_urlentry(request, pk):
     urlentry = get_object_or_404(Urlentry, pk=pk)
     if request.user != urlentry.author and not request.user.is_staff:
         return HttpResponse('You are not allowed to see this page!', status=403)
-    objj = urlentry.leads_set.all()
-    country_codes_dict = {}
-    country_code = ""
-    for lead in objj:
-        if lead.follower_fromwhere not in country_codes_dict:
-            country_code = "unknown"
-            try:
-               country_code = setlocation_lazy(lead.follower_fromwhere)
-            except:
-                country_code = "exception raised"
-            country_codes_dict[lead.follower_fromwhere] = country_code
-    dates_dict = {}
-    location_dict = {}
-    countries_dict= {}
-    os_dict = {}
-    shell_dict = {}
-    browser_dict= {}
 
-    obj = objj.order_by('-follow_date').reverse()
-    # dates_dict with time when click was done
-    for ob in obj:
-        follow_date = ob.follow_date.date()
-        if follow_date not in dates_dict:
-                dates_dict[follow_date] = []
-                location_dict[follow_date] = []
-        dates_dict[follow_date].append(str(ob.follow_date.time().hour))
-        location_dict[follow_date].append(str(ob.location))
-        country = ob.location
-        if country not in countries_dict:
-            countries_dict[country] = []
-        countries_dict[country].append(str(ob.follow_date.date()))
-        osinfo = ob.follower_os_info
-        if len(osinfo.split('(')) > 1:
-            osinfo_st=osinfo.split('(')[1]
-        else:
-            osinfo_st=osinfo
-        osinfo_end=osinfo_st.split(')')[0]
-        osinfo_os=osinfo_end.split(';')[0]  #os info like Android 10 or compatible if bot
-        if len(osinfo_end.split(';')) > 1:
-            osinfo_shell=osinfo_end.split(';')[1] #shell info like Win64 or Mobile VR or YandexBot/3.0
-        else:
-            osinfo_shell = osinfo_end
-        if len(osinfo_st.split(')')) > 1:
-            osinfo_browser_st=osinfo_st.split(')')[1]
-        else:
-            osinfo_browser_st = osinfo_st
-        if len(osinfo_browser_st.split())>1:
-            osinfo_browser=osinfo_browser_st.split()[1] #browser info  like Chrome/112.0.0.0
-        else:
-            osinfo_browser = osinfo_browser_st
-        if osinfo_os not in os_dict:
-            os_dict[osinfo_os] = []
-        os_dict[osinfo_os].append(str(ob.follow_date.date()))
-        if osinfo_shell not in shell_dict:
-            shell_dict[osinfo_shell] = []
-        shell_dict[osinfo_shell].append(str(ob.follow_date.date()))
-        if osinfo_browser not in browser_dict:
-            browser_dict[osinfo_browser] = []
-        browser_dict[osinfo_browser].append(str(ob.follow_date.date()))
-    # location_dict with location info
+    leads = list(urlentry.leads_set.order_by('follow_date'))
+    day_counts = {}
+    country_counts = {}
+    city_counts = {}
+    os_counts = {}
+    shell_counts = {}
+    browser_counts = {}
+
+    def add_count(collection, label):
+        collection[label] = collection.get(label, 0) + 1
+
+    for lead in leads:
+        day = lead.follow_date.date().strftime('%b %d, %Y')
+        add_count(day_counts, day)
+        country = (lead.country or '').strip() or (lead.location if lead.location not in ('', 'unrecognized', 'not found', 'Unknown') else 'Unknown')
+        add_count(country_counts, country)
+        city = (lead.city or '').strip()
+        if city:
+            add_count(city_counts, f'{city}, {country}')
+
+        user_agent = lead.follower_os_info or ''
+        before_paren, _, after_paren = user_agent.partition(')')
+        os_segment = before_paren.partition('(')[2] or user_agent
+        os_name = os_segment.split(';', 1)[0].strip() or 'Unknown'
+        shell_name = os_segment.split(';', 1)[1].strip() if ';' in os_segment else os_name
+        browser_name = after_paren.strip().split(' ', 1)[0] if after_paren.strip() else 'Unknown'
+        add_count(os_counts, os_name)
+        add_count(shell_counts, shell_name or 'Unknown')
+        add_count(browser_counts, browser_name)
+
+    def chart_rows(values, limit=10):
+        maximum = max(values.values(), default=1)
+        return [
+            {'label': label, 'count': count, 'percent': max(5, round(count * 100 / maximum))}
+            for label, count in sorted(values.items(), key=lambda item: (-item[1], item[0].casefold()))[:limit]
+        ]
+
     return render(request, 'polls/results.html', {
         'urlentry': urlentry,
-        'country_codes_dict': country_codes_dict,
-        'count': len(objj),
-        'dates_dict': dates_dict,
-        'location_dict': location_dict,
-        'countries_dict' : countries_dict,
-        'os_dict': os_dict,
-        'shell_dict' : shell_dict,
-        'browser_dict' : browser_dict,
+        'count': len(leads),
+        'daily_stats': chart_rows(day_counts, limit=14),
+        'country_stats': chart_rows(country_counts),
+        'city_stats': chart_rows(city_counts),
+        'os_stats': chart_rows(os_counts),
+        'shell_stats': chart_rows(shell_counts),
+        'browser_stats': chart_rows(browser_counts),
+        'recent_leads': list(reversed(leads[-20:])),
+        'location_count': len([name for name in city_counts if name != 'Unknown']),
     })
 
 #returns simple number of clicks as HTTP page
@@ -347,6 +308,10 @@ class DeleteUrlentry(generic.DeleteView):
         if self.request.user.is_staff:
             return queryset
         return queryset.filter(author=self.request.user)
+    def form_valid(self, form):
+        delete_snapshot(self.object.snapshot)
+        return super().form_valid(form)
+
     def get_success_url(self):
         return reverse('polls:index')
 
@@ -374,18 +339,10 @@ def get_urlentry_count(request, pk, datefrom, dateto):
     # Return the count as a http response
     return HttpResponse(f'{count}')
 
-def _snapshot_url(url_text):
-    return 'https://api.screenshotmachine.com?key=7a0150&url=' + url_text + '&dimension=1024x768'
-
-
-def _qr_code_url(url_text):
-    return 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' + url_text
-
-
 # create Url
 @login_required(login_url=reverse_lazy('auth:login'))
 def create_urls(request):
-    if request.method == "POST":
+    if request.method == 'POST':
         urlentry_form = UrlentryForm(request.POST, hide_condition=True)
         if urlentry_form.is_valid():
             urlentry = urlentry_form.save(commit=False)
@@ -396,33 +353,30 @@ def create_urls(request):
             urlentry.datetime_available_from = now
             urlentry.datetime_available_to = now
             urlentry.partner_ads = ''
-            urlentry.url_short = Urlentry.num_to_sym_unregistered(urlentry.url_id)
-            if request.user.is_staff:
-                urlentry.url_short = Urlentry.num_to_sym_registered(urlentry.url_id)
-            urlentry.snapshot = _snapshot_url(urlentry.url_text)
-            urlentry.qr_code = _qr_code_url(urlentry.url_text)
+            urlentry.url_short = Urlentry.num_to_sym_registered(urlentry.url_id) if request.user.is_staff else Urlentry.num_to_sym_unregistered(urlentry.url_id)
+            urlentry.snapshot = ''
+            urlentry.qr_code = reverse('polls:qr_code', args=[urlentry.url_short])
             urlentry.save()
             return redirect('polls:detail', pk=urlentry.pk)
-        return render(request, 'polls/new_link.html', {
-            'urlentry_form': urlentry_form,
-        })
-    urlentry_form = UrlentryForm(hide_condition=True)
-    return render(request, 'polls/new_link.html', {
-        'urlentry_form': urlentry_form,
-    })
+    else:
+        urlentry_form = UrlentryForm(hide_condition=True)
+    return render(request, 'polls/new_link.html', {'urlentry_form': urlentry_form})
+
 
 @login_required(login_url=reverse_lazy('auth:login'))
 def update_urlentry(request, pk):
     urlentry = get_object_or_404(Urlentry, pk=pk)
     if request.user != urlentry.author and not request.user.is_staff:
         return HttpResponse('You are not allowed to see this page!', status=403)
-    if request.method == "POST":
+    if request.method == 'POST':
         urlentry_form = UrlentryForm(request.POST, instance=urlentry, limited_condition=True)
         if urlentry_form.is_valid():
+            old_snapshot = urlentry.snapshot
             urlentry = urlentry_form.save(commit=False)
-            urlentry.snapshot = _snapshot_url(urlentry.url_text)
-            urlentry.qr_code = _qr_code_url(urlentry.url_text)
+            urlentry.snapshot = ''
+            urlentry.qr_code = reverse('polls:qr_code', args=[urlentry.url_short])
             urlentry.save()
+            delete_snapshot(old_snapshot)
         else:
             messages.error(request, urlentry_form.errors)
     return redirect('polls:detail', pk=urlentry.pk)
@@ -445,11 +399,16 @@ def add_lead_and_redirect(request, hash):
     if request.META.get('HTTP_HOST'):
         fol_info = request.META['HTTP_HOST']
     remote_addr = request.META.get('REMOTE_ADDR', '')
-    Leads(urlentry=urlentry,
-          follower_info=fol_info,
-          follower_os_info=request.headers.get('User-Agent') or '',
-          follower_fromwhere=remote_addr,
-          location=setlocation_lazy(remote_addr)).save() # standard analytics
+    location = location_for_ip(remote_addr)
+    Leads(
+        urlentry=urlentry,
+        follower_info=fol_info,
+        follower_os_info=request.headers.get('User-Agent') or '',
+        follower_fromwhere=remote_addr,
+        location=location['location'],
+        city=location['city'],
+        country=location['country'],
+    ).save()
     if urlentry.datetime_available_from != urlentry.datetime_available_to:
         #if there is need for redirection to 'premiere.html' or 'deprecated.html'
         if urlentry.datetime_available_from > timezone.now() and urlentry.datetime_available_to > timezone.now():

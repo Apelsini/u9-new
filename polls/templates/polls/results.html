@@ -1,252 +1,92 @@
 {% extends 'polls/base.html' %}
 {% load static %}
 {% block Title %}u9.by/{{ urlentry.url_short }} — click statistics{% endblock %}
-
 {% block Body %}
 <section class="page-hero" style="--hero-img: url('{% static 'desk/img/tool-scissors.webp' %}');">
     <div class="wrap page-hero__inner">
-        <span class="page-hero__icon" aria-hidden="true">
-            <svg class="icon" aria-hidden="true"><use href="#i-bar-chart"></use></svg>
-        </span>
+        <span class="page-hero__icon" aria-hidden="true"><svg class="icon"><use href="#i-bar-chart"></use></svg></span>
         <div>
             <p class="kicker">Tool 01 &middot; Link Shortener &middot; statistics</p>
-            <h1>u9.by/{{ urlentry.url_short }} in numbers</h1>
-            <p class="page-hero__lead">Every redirect is written down: when it happened, where from, and which browser, OS and device shell the visitor used.</p>
+            <h1><span class="short-link">u9.by/{{ urlentry.url_short }}</span> in numbers</h1>
+            <p class="page-hero__lead">Clicks, city and country, and the browsers people used to reach this link.</p>
             <div class="page-hero__actions">
-                <a class="btn btn--red" href="{% url 'polls:short' urlentry.url_short %}" target="_blank" rel="noopener">
-                    <svg class="icon" aria-hidden="true"><use href="#i-external-link"></use></svg>
-                    Open short link
-                </a>
-                <a class="btn" href="{% url 'polls:detail' urlentry.id %}">
-                    <svg class="icon" aria-hidden="true"><use href="#i-edit"></use></svg>
-                    Link details
-                </a>
-                <a class="btn" href="{% url 'polls:index' %}#shortener">
-                    <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg>
-                    Back to links
-                </a>
+                <a class="btn btn--red" href="{% url 'polls:short' urlentry.url_short %}" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-external-link"></use></svg>Open short link</a>
+                <a class="btn" href="{% url 'polls:detail' urlentry.id %}"><svg class="icon" aria-hidden="true"><use href="#i-edit"></use></svg>Link details</a>
+                <a class="btn" href="{% url 'polls:index' %}#shortener"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg>Back to links</a>
             </div>
         </div>
     </div>
 </section>
-
-<section class="paper-section paper-section--dots">
+<section class="paper-section paper-section--dots" aria-label="Link analytics">
     <div class="wrap">
         <div class="stat-strip">
-            <div class="stat">
-                <span class="stat__num">{{ count }}</span>
-                <span class="stat__label">click{{ count|pluralize }} recorded</span>
-            </div>
-            <div class="stat stat--blue">
-                <span class="stat__num">{{ countries_dict|length }}</span>
-                <span class="stat__label">location{{ countries_dict|length|pluralize }} spotted</span>
-            </div>
+            <div class="stat"><span class="stat__num">{{ count }}</span><span class="stat__label">click{{ count|pluralize }} recorded</span></div>
+            <div class="stat stat--blue"><span class="stat__num">{{ location_count }}</span><span class="stat__label">location{{ location_count|pluralize }} identified</span></div>
         </div>
-
-        {% if urlentry.leads_set.all %}
-        <div class="tables-grid">
-            {% if dates_dict %}
-            <div class="panel table-card">
-                <h2 class="panel__title">
-                    <svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg>
-                    Clicks by date
-                </h2>
-                <p class="panel__sub">Redirects counted per calendar day.</p>
-                <div class="table-wrap">
-                    <table class="desk-table">
-                        <thead>
-                            <tr><th scope="col">Date</th><th scope="col">Clicks</th></tr>
-                        </thead>
-                        <tbody>
-                            {% for follow_date, times in dates_dict.items %}
-                            <tr>
-                                <td>{{ follow_date|date:'d-m-Y' }}</td>
-                                <td>
-                                    <div class="bar-cell">
-                                        <span class="bar-track" aria-hidden="true"><span class="bar-fill" style="width: {% widthratio times|length count 100 %}%"></span></span>
-                                        <span class="num">{{ times|length }}</span>
-                                    </div>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+        {% if count %}
+        <div class="infographic-grid">
+            {% if daily_stats %}
+            <section class="panel infographic-card" aria-labelledby="daily-chart-title">
+                <h2 class="panel__title" id="daily-chart-title"><svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg>Clicks by day</h2>
+                <p class="panel__sub">Daily redirects, scaled to the busiest day.</p>
+                <ul class="chart-list">
+                    {% for stat in daily_stats %}<li class="chart-row"><span class="chart-row__label">{{ stat.label }}</span><span class="chart-track" aria-hidden="true"><span class="chart-bar" style="width: {{ stat.percent }}%"></span></span><b class="chart-row__value">{{ stat.count }}</b></li>{% endfor %}
+                </ul>
+            </section>
             {% endif %}
-
-            {% if countries_dict %}
-            <div class="panel table-card">
-                <h2 class="panel__title">
-                    <svg class="icon" aria-hidden="true"><use href="#i-globe"></use></svg>
-                    Locations in general
-                </h2>
-                <p class="panel__sub">Where the clicks came from.</p>
-                <div class="table-wrap">
-                    <table class="desk-table">
-                        <thead>
-                            <tr><th scope="col">Location</th><th scope="col">Clicks</th></tr>
-                        </thead>
-                        <tbody>
-                            {% for country, dates in countries_dict.items %}
-                            <tr>
-                                <td>{{ country }}</td>
-                                <td>
-                                    <div class="bar-cell">
-                                        <span class="bar-track" aria-hidden="true"><span class="bar-fill" style="width: {% widthratio dates|length count 100 %}%"></span></span>
-                                        <span class="num">{{ dates|length }}</span>
-                                    </div>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+            {% if country_stats %}
+            <section class="panel infographic-card" aria-labelledby="country-chart-title">
+                <h2 class="panel__title" id="country-chart-title"><svg class="icon" aria-hidden="true"><use href="#i-globe"></use></svg>Countries</h2>
+                <p class="panel__sub">A server-side HTTPS GeoIP lookup is cached for faster repeat clicks.</p>
+                <ul class="chart-list">
+                    {% for stat in country_stats %}<li class="chart-row"><span class="chart-row__label">{{ stat.label }}</span><span class="chart-track" aria-hidden="true"><span class="chart-bar chart-bar--blue" style="width: {{ stat.percent }}%"></span></span><b class="chart-row__value">{{ stat.count }}</b></li>{% endfor %}
+                </ul>
+            </section>
             {% endif %}
-
-            {% if location_dict %}
-            <div class="panel table-card">
-                <h2 class="panel__title">
-                    <svg class="icon" aria-hidden="true"><use href="#i-image"></use></svg>
-                    Clicks by date and place
-                </h2>
-                <p class="panel__sub">Each day with the locations seen on that day.</p>
-                <div class="table-wrap">
-                    <table class="desk-table">
-                        <thead>
-                            <tr><th scope="col">Date</th><th scope="col">Locations</th></tr>
-                        </thead>
-                        <tbody>
-                            {% for follow_date, locations in location_dict.items %}
-                            <tr>
-                                <td>{{ follow_date|date:'d-m-Y' }}</td>
-                                <td>{% for location in locations %}{{ location }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+            {% if city_stats %}
+            <section class="panel infographic-card" aria-labelledby="city-chart-title">
+                <h2 class="panel__title" id="city-chart-title"><svg class="icon" aria-hidden="true"><use href="#i-globe"></use></svg>Cities</h2>
+                <p class="panel__sub">City-level matches from public IP addresses.</p>
+                <ul class="chart-list">
+                    {% for stat in city_stats %}<li class="chart-row"><span class="chart-row__label">{{ stat.label }}</span><span class="chart-track" aria-hidden="true"><span class="chart-bar chart-bar--red" style="width: {{ stat.percent }}%"></span></span><b class="chart-row__value">{{ stat.count }}</b></li>{% endfor %}
+                </ul>
+            </section>
             {% endif %}
-
-            {% if os_dict %}
-            <div class="panel table-card">
-                <h2 class="panel__title">
-                    <svg class="icon" aria-hidden="true"><use href="#i-calculator"></use></svg>
-                    Browsing systems
-                </h2>
-                <p class="panel__sub">Operating system reported by the device.</p>
-                <div class="table-wrap">
-                    <table class="desk-table">
-                        <thead>
-                            <tr><th scope="col">OS</th><th scope="col">Clicks</th></tr>
-                        </thead>
-                        <tbody>
-                            {% for os, dates in os_dict.items %}
-                            <tr>
-                                <td>{{ os }}</td>
-                                <td>
-                                    <div class="bar-cell">
-                                        <span class="bar-track" aria-hidden="true"><span class="bar-fill" style="width: {% widthratio dates|length count 100 %}%"></span></span>
-                                        <span class="num">{{ dates|length }}</span>
-                                    </div>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+            {% if browser_stats %}
+            <section class="panel infographic-card" aria-labelledby="browser-chart-title">
+                <h2 class="panel__title" id="browser-chart-title"><svg class="icon" aria-hidden="true"><use href="#i-globe"></use></svg>Browsers</h2>
+                <p class="panel__sub">Browser family from the visitor’s user-agent string.</p>
+                <ul class="chart-list">
+                    {% for stat in browser_stats %}<li class="chart-row"><span class="chart-row__label">{{ stat.label }}</span><span class="chart-track" aria-hidden="true"><span class="chart-bar" style="width: {{ stat.percent }}%"></span></span><b class="chart-row__value">{{ stat.count }}</b></li>{% endfor %}
+                </ul>
+            </section>
             {% endif %}
-
-            {% if browser_dict %}
-            <div class="panel table-card">
-                <h2 class="panel__title">
-                    <svg class="icon" aria-hidden="true"><use href="#i-globe"></use></svg>
-                    Browsers
-                </h2>
-                <p class="panel__sub">Browser reported by the visitor.</p>
-                <div class="table-wrap">
-                    <table class="desk-table">
-                        <thead>
-                            <tr><th scope="col">Browser</th><th scope="col">Clicks</th></tr>
-                        </thead>
-                        <tbody>
-                            {% for browser, dates in browser_dict.items %}
-                            <tr>
-                                <td>{{ browser }}</td>
-                                <td>
-                                    <div class="bar-cell">
-                                        <span class="bar-track" aria-hidden="true"><span class="bar-fill" style="width: {% widthratio dates|length count 100 %}%"></span></span>
-                                        <span class="num">{{ dates|length }}</span>
-                                    </div>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+            {% if os_stats %}
+            <section class="panel infographic-card" aria-labelledby="os-chart-title">
+                <h2 class="panel__title" id="os-chart-title"><svg class="icon" aria-hidden="true"><use href="#i-calculator"></use></svg>Operating systems</h2>
+                <ul class="chart-list">
+                    {% for stat in os_stats %}<li class="chart-row"><span class="chart-row__label">{{ stat.label }}</span><span class="chart-track" aria-hidden="true"><span class="chart-bar chart-bar--blue" style="width: {{ stat.percent }}%"></span></span><b class="chart-row__value">{{ stat.count }}</b></li>{% endfor %}
+                </ul>
+            </section>
             {% endif %}
-
-            {% if shell_dict %}
-            <div class="panel table-card">
-                <h2 class="panel__title">
-                    <svg class="icon" aria-hidden="true"><use href="#i-calculator"></use></svg>
-                    Device shells
-                </h2>
-                <p class="panel__sub">Platform or engine behind the browser.</p>
-                <div class="table-wrap">
-                    <table class="desk-table">
-                        <thead>
-                            <tr><th scope="col">Shell</th><th scope="col">Clicks</th></tr>
-                        </thead>
-                        <tbody>
-                            {% for shell, dates in shell_dict.items %}
-                            <tr>
-                                <td>{{ shell }}</td>
-                                <td>
-                                    <div class="bar-cell">
-                                        <span class="bar-track" aria-hidden="true"><span class="bar-fill" style="width: {% widthratio dates|length count 100 %}%"></span></span>
-                                        <span class="num">{{ dates|length }}</span>
-                                    </div>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+            {% if shell_stats %}
+            <section class="panel infographic-card" aria-labelledby="shell-chart-title">
+                <h2 class="panel__title" id="shell-chart-title"><svg class="icon" aria-hidden="true"><use href="#i-calculator"></use></svg>Device platforms</h2>
+                <ul class="chart-list">
+                    {% for stat in shell_stats %}<li class="chart-row"><span class="chart-row__label">{{ stat.label }}</span><span class="chart-track" aria-hidden="true"><span class="chart-bar chart-bar--red" style="width: {{ stat.percent }}%"></span></span><b class="chart-row__value">{{ stat.count }}</b></li>{% endfor %}
+                </ul>
+            </section>
             {% endif %}
         </div>
-
-        <div class="panel table-card mt-lg">
-            <h2 class="panel__title">
-                <svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>
-                Raw click log
-            </h2>
-            <p class="panel__sub">{{ count }} record{{ count|pluralize }}, oldest first.</p>
-            <ul class="raw-list">
-                {% for leads in urlentry.leads_set.all %}
-                <li>
-                    <b>when</b> {{ leads.follow_date|date:"Y-m-d H:i:s" }}
-                    &middot; <b>from</b> {{ leads.follower_info }}
-                    &middot; <b>IP</b> {{ leads.follower_fromwhere }}
-                    &middot; <b>location</b> {{ leads.location }}
-                    <br>
-                    <b>device</b> {{ leads.follower_os_info }}
-                </li>
-                {% endfor %}
-            </ul>
-        </div>
+        <section class="panel recent-clicks" aria-labelledby="recent-clicks-title">
+            <h2 class="panel__title" id="recent-clicks-title"><svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>Recent clicks</h2>
+            <p class="panel__sub">Latest {{ recent_leads|length }} of {{ count }} visits.</p>
+            <ol class="raw-list">
+                {% for lead in recent_leads %}<li><b>{{ lead.follow_date|date:"M j, Y · H:i:s" }}</b> · {% if lead.city %}{{ lead.city }}{% if lead.country %}, {{ lead.country }}{% endif %}{% elif lead.country %}{{ lead.country }}{% elif lead.location and lead.location != 'unrecognized' and lead.location != 'not found' and lead.location != 'Unknown' %}{{ lead.location }}{% else %}Location unknown{% endif %}<br><span class="click-detail">{{ lead.follower_os_info|default:"Device unknown" }}</span></li>{% endfor %}
+            </ol>
+        </section>
         {% else %}
-        <div class="empty-state">
-            <svg class="icon" aria-hidden="true"><use href="#i-bar-chart"></use></svg>
-            <p><strong>No clicks on this link yet.</strong></p>
-            <p>Share u9.by/{{ urlentry.url_short }} and the first redirect will show up here.</p>
-            <a class="btn btn--sm" href="{% url 'polls:index' %}#shortener">Back to links</a>
-        </div>
+        <div class="empty-state"><svg class="icon" aria-hidden="true"><use href="#i-bar-chart"></use></svg><p><strong>No clicks on this link yet.</strong></p><p>Share <span class="short-link">u9.by/{{ urlentry.url_short }}</span> and the first redirect will show up here.</p><a class="btn btn--sm" href="{% url 'polls:index' %}#shortener">Back to links</a></div>
         {% endif %}
     </div>
 </section>

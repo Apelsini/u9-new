@@ -1,6 +1,9 @@
 from django.urls import path
 from . import views
+from . import media as polls_media
 from filestore import views as filestore_views
+from filestore import torrent_views
+from filestore import media_views
 #limit class views
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse_lazy
@@ -9,9 +12,23 @@ app_name = 'polls'
 urlpatterns = [
     # File sharing (tool 03) and its u9.by/3/<hash> short links
     path('tools/fileshare/', view=filestore_views.fileshare, name='fileshare'),
+    path('tools/torrent/', view=torrent_views.torrent_page, name='torrent'),
+    path('tools/torrent/status/', view=torrent_views.torrent_status, name='torrent_status'),
+    path('tools/torrent/upload/', view=torrent_views.torrent_upload, name='torrent_upload'),
+    path('tools/torrent/jobs/<int:pk>/toggle/', view=torrent_views.torrent_toggle, name='torrent_toggle'),
+    path('tools/torrent/jobs/<int:pk>/move/<str:direction>/', view=torrent_views.torrent_move, name='torrent_move'),
+    path('tools/torrent/jobs/<int:pk>/retry/', view=torrent_views.torrent_retry, name='torrent_retry'),
+    path('tools/torrent/jobs/<int:pk>/delete/', view=torrent_views.torrent_delete, name='torrent_delete'),
+    path('tools/torrent/jobs/<int:pk>/download/', view=torrent_views.torrent_download, name='torrent_download'),
     path('tools/fileshare/<int:pk>/auto-delete/', view=filestore_views.fileshare_toggle, name='fileshare_toggle'),
     path('tools/fileshare/<int:pk>/delete/', view=filestore_views.fileshare_delete, name='fileshare_delete'),
+    path('3/<str:token>/play/', view=media_views.fileshare_play, name='fileshare_play'),
+    path('3/<str:token>/media/', view=media_views.fileshare_media_stream, name='fileshare_media_stream'),
     path('3/<str:token>/', view=filestore_views.fileshare_download, name='fileshare_download'),
+    path('tools/torrent/jobs/<int:pk>/play/', view=media_views.torrent_media_play, name='torrent_media_play'),
+    path('tools/torrent/jobs/<int:pk>/media/', view=media_views.torrent_media_stream, name='torrent_media_stream'),
+    path('qr/<str:short_code>.png', view=polls_media.qr_code_image, name='qr_code'),
+    path('a/<int:pk>/snapshot.png', view=polls_media.snapshot_image, name='snapshot_image'),
     path('', view=views.IndexView.as_view(), name='index'),
     path('a/new/', view=login_required(views.create_urls, login_url=reverse_lazy('auth:login')), name='new'),#views.create_urls
     path('a/update/<int:pk>/', view=views.update_urlentry, name="update"),

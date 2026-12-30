@@ -10,7 +10,7 @@
         </span>
         <div>
             <p class="kicker">Tool 01 &middot; Link Shortener</p>
-            <h1>Delete u9.by/{{ urlentry.url_short }}?</h1>
+            <h1>Delete <span class="short-link">u9.by/{{ urlentry.url_short }}</span>?</h1>
             <p class="page-hero__lead">A short link, its QR code and its click history leave the desk together.</p>
         </div>
     </div>
@@ -24,11 +24,11 @@
                 <svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg>
                 This cannot be undone
             </h2>
-            <p>Anyone opening <strong>u9.by/{{ urlentry.url_short }}</strong> will get a 404 after deletion, and the statistics page will disappear.</p>
+            <p>Anyone opening <strong class="short-link">u9.by/{{ urlentry.url_short }}</strong> will get a 404 after deletion, and the statistics page will disappear.</p>
 
             <dl class="kv">
                 <dt>Short link</dt>
-                <dd><a href="{% url 'polls:short' urlentry.url_short %}">u9.by/{{ urlentry.url_short }}</a></dd>
+                <dd><a class="short-link" href="{% url 'polls:short' urlentry.url_short %}">u9.by/{{ urlentry.url_short }}</a></dd>
                 <dt>Target URL</dt>
                 <dd>{{ urlentry.url_text }}</dd>
                 <dt>Author</dt>

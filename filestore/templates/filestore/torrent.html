@@ -1,0 +1,149 @@
+{% extends 'polls/base.html' %}
+{% load static %}
+{% block Title %}Torrent Client — U9{% endblock %}
+{% block Description %}Customer-only torrent queue with sequential server downloads and private 48-hour delivery.{% endblock %}
+
+{% block Body %}
+<section class="page-hero" style="--hero-img: url('{% static 'desk/img/tool-paperclip.webp' %}');">
+    <div class="wrap page-hero__inner">
+        <span class="page-hero__icon" aria-hidden="true"><svg class="icon"><use href="#i-download"></use></svg></span>
+        <div>
+            <p class="kicker">Tool 05 &middot; Downloads</p>
+            <h1>Torrent Client</h1>
+            <p class="page-hero__lead">Your .torrent files download on the server one at a time. When a download is ready, play its audio/video files in the browser or transfer the ZIP archive to your device. A completed transfer removes the queue entry and server files.</p>
+            <div class="page-hero__actions">
+                <span class="status-tag status-tag--live">Customers only &middot; Sequential worker</span>
+                <a class="btn" href="{% url 'polls:index' %}">
+                    <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg>
+                    Back to the desk
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="paper-section paper-section--dots paper-section--tight" aria-labelledby="torrent-upload-title">
+    <div class="wrap">
+        <div class="section-head">
+            <div>
+                <p class="kicker">Add a download</p>
+                <h2 id="torrent-upload-title">Choose a .torrent file</h2>
+            </div>
+            <p>{{ pending_count }} of {{ max_pending }} active queue slots used. One torrent runs globally at a time.</p>
+        </div>
+
+        {% if not engine_ready %}
+        <div class="note torrent-notice" role="status">
+            The Python libtorrent binding is not available in this environment. Queue controls are ready, but downloads start only after the matching system library and the persistent worker are installed on the cPanel host.
+        </div>
+        {% endif %}
+
+        <form class="panel torrent-upload" method="post" action="{{ upload_url }}" enctype="multipart/form-data">
+            {% csrf_token %}
+            <label class="torrent-upload__label" for="torrent-file">Torrent metadata file</label>
+            <div class="torrent-upload__controls">
+                <input id="torrent-file" type="file" name="torrent" accept=".torrent,application/x-bittorrent" required>
+                <button class="btn btn--red" type="submit"{% if pending_count >= max_pending %} disabled{% endif %}>
+                    <svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg>
+                    Add to my queue
+                </button>
+            </div>
+            <p class="hint">.torrent only, up to {{ max_torrent_mb }} MB. The file itself is private and is deleted with its job. Use only content you have the right to download.</p>
+        </form>
+    </div>
+</section>
+
+<section class="paper-section paper-section--dots" aria-labelledby="torrent-queue-title">
+    <div class="wrap">
+        <div class="section-head">
+            <div>
+                <p class="kicker">Your downloads</p>
+                <h2 id="torrent-queue-title">Queue &amp; transfers</h2>
+            </div>
+            <p>Completed archives also appear in <a href="{% url 'polls:fileshare' %}">File Sharing</a> and expire after {{ queue_download_hours }} hours.</p>
+        </div>
+
+        {% if jobs %}
+        <ol class="torrent-list" id="torrent-list" data-status-url="{{ status_url }}" aria-live="polite">
+            {% for job in jobs %}
+            <li class="torrent-job" id="torrent-job-{{ job.pk }}" data-job-id="{{ job.pk }}">
+                <div class="torrent-job__head">
+                    <div class="torrent-job__identity">
+                        <span class="torrent-job__icon" aria-hidden="true"><svg class="icon"><use href="#i-download"></use></svg></span>
+                        <div>
+                            <h3>{{ job.name }}</h3>
+                            <span class="chip chip--blue" data-job-status>{{ job.get_status_display }}</span>
+                        </div>
+                    </div>
+                    <p class="torrent-job__size">{% if job.total_bytes %}{{ job.total_bytes|filesizeformat }}{% else %}Size unknown{% endif %}</p>
+                </div>
+
+                <p class="torrent-job__message" data-job-message>{{ job.error_message }}</p>
+                <p class="torrent-job__status" data-job-status-text>{{ job.status_text }}</p>
+
+                <div class="torrent-job__progress">
+                    <label for="download-progress-{{ job.pk }}">Server download <span data-download-percent>{{ job.download_progress|floatformat:1 }}%</span></label>
+                    <progress id="download-progress-{{ job.pk }}" max="100" value="{{ job.download_progress }}" data-download-progress aria-label="Server download progress"></progress>
+                </div>
+                <div class="torrent-job__progress" data-transfer-section{% if job.status != 'transferring' %} hidden{% endif %}>
+                    <label for="transfer-progress-{{ job.pk }}">Transfer to this device <span data-transfer-percent>{{ job.transfer_progress|floatformat:1 }}%</span></label>
+                    <progress id="transfer-progress-{{ job.pk }}" max="100" value="{{ job.transfer_progress }}" data-transfer-progress aria-label="Transfer to this device progress"></progress>
+                </div>
+
+                <div class="torrent-job__actions">
+                    <div class="torrent-job__media" data-media-list{% if not job.media_files %} hidden{% endif %} aria-label="Playable files">
+                        {% for media in job.media_files %}<a class="btn btn--sm btn--ghost" href="{{ media.url }}" target="_blank" rel="noopener">Play {{ media.name }}</a>{% endfor %}
+                    </div>
+                    <form method="post" action="{% url 'polls:torrent_download' job.pk %}" data-download-form{% if job.status != 'ready' %} hidden{% endif %}>
+                        {% csrf_token %}
+                        <button class="btn btn--red" type="submit">
+                            <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+                            Transfer ZIP to my device
+                        </button>
+                    </form>
+                    <form method="post" action="{% url 'polls:torrent_toggle' job.pk %}" data-toggle-form{% if job.status != 'queued' and job.status != 'paused' and job.status != 'downloading' %} hidden{% endif %}>
+                        {% csrf_token %}
+                        <button class="btn btn--ghost" type="submit" data-toggle-label>{% if job.status == 'paused' %}Resume{% else %}Pause{% endif %}</button>
+                    </form>
+                    <div class="torrent-job__order" data-order-controls{% if job.status != 'queued' and job.status != 'paused' %} hidden{% endif %}>
+                        <form method="post" action="{% url 'polls:torrent_move' job.pk 'up' %}">{% csrf_token %}<button class="icon-btn" type="submit" aria-label="Move {{ job.name }} up" title="Move up">↑</button></form>
+                        <form method="post" action="{% url 'polls:torrent_move' job.pk 'down' %}">{% csrf_token %}<button class="icon-btn" type="submit" aria-label="Move {{ job.name }} down" title="Move down">↓</button></form>
+                    </div>
+                    <form method="post" action="{% url 'polls:torrent_retry' job.pk %}" data-retry-form{% if job.status != 'failed' %} hidden{% endif %}>
+                        {% csrf_token %}<button class="btn btn--ghost" type="submit">Retry</button>
+                    </form>
+                    <form method="post" action="{% url 'polls:torrent_delete' job.pk %}" data-delete-form{% if job.status == 'transferring' or job.status == 'deleting' %} hidden{% endif %} data-confirm="Remove this torrent and its server files?">
+                        {% csrf_token %}<button class="btn btn--ghost" type="submit">{% if job.status == 'ready' %}Delete downloaded files{% else %}Remove{% endif %}</button>
+                    </form>
+                </div>
+            </li>
+            {% endfor %}
+        </ol>
+        {% else %}
+        <div class="empty-state">
+            <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+            <p><strong>Your queue is empty.</strong></p>
+            <p>Add a .torrent file above to create your first download.</p>
+        </div>
+        {% endif %}
+    </div>
+</section>
+
+<section class="paper-section paper-section--dots paper-section--tight" aria-labelledby="torrent-rules-title">
+    <div class="wrap wrap--narrow">
+        <div class="note torrent-notice">
+            <h2 id="torrent-rules-title">Before you queue</h2>
+            <ul>
+                <li>Only download and share material you are authorized to access; follow copyright rules and the tracker’s terms.</li>
+                <li>Downloads are serialized across all customers on this server. You can reorder, pause, resume, retry, or remove your own jobs.</li>
+                <li>Completed content is packaged as a ZIP to preserve multi-file folders. Browser settings choose where it is saved on your device.</li>
+                <li>The archive is private to your account and is removed after 48 hours. A completed transfer immediately removes the queue entry, archive, source torrent, and server download data.</li>
+            </ul>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block Scripts %}
+<script src="{% static 'desk/torrent.js' %}" defer></script>
+{% endblock %}

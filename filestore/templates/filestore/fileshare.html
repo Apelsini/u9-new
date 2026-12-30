@@ -80,6 +80,7 @@
                         <strong class="fs-file__name">{{ row.file.original_name }}</strong>
                         <p class="fs-file__meta">
                             {{ row.file.size|filesizeformat }} &middot; uploaded {{ row.file.created_at|date:"M j, Y · H:i" }}
+                            {% if row.file.namespace == 'torrent_delivery' %}<span class="chip chip--blue">Private torrent archive</span>{% endif %}
                             {% if row.file.auto_delete and row.file.expires_at %}
                             &middot; <span class="chip chip--yellow"><svg class="icon chip__icon" aria-hidden="true"><use href="#i-clock"></use></svg>auto-deletes in {{ row.file.expires_at|timeuntil }}</span>
                             {% else %}
@@ -87,10 +88,14 @@
                             {% endif %}
                         </p>
                         <p class="fs-file__link">
+                            {% if row.file.namespace == 'torrent_delivery' %}
+                            {% if row.torrent_job %}<a href="{% url 'polls:torrent' %}#torrent-job-{{ row.torrent_job.pk }}">Open torrent queue to transfer this private archive</a>{% else %}This private archive is no longer attached to an active queue item.{% endif %}
+                            {% else %}
                             <a href="{{ row.short_path }}" target="_blank" rel="noopener">u9.by/3/{{ row.share.token }}</a>
                             <button class="icon-btn" type="button" data-copy="https://u9.by/3/{{ row.share.token }}" aria-label="Copy short link u9.by/3/{{ row.share.token }}" title="Copy short link">
                                 <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
                             </button>
+                            {% endif %}
                         </p>
                     </div>
                 </div>
@@ -108,6 +113,8 @@
                     </div>
 
                     <div class="fs-file__actions">
+                        {% if row.media_path %}<a class="btn btn--sm btn--ghost" href="{{ row.media_path }}" target="_blank" rel="noopener">Play in browser</a>{% endif %}
+                        {% if row.file.namespace != 'torrent_delivery' %}
                         <form method="post" action="{% url 'polls:fileshare_toggle' row.file.pk %}">
                             {% csrf_token %}
                             <button class="fs-switch{% if row.file.auto_delete %} is-on{% endif %}" type="submit" role="switch" aria-checked="{{ row.file.auto_delete|yesno:'true,false' }}" title="{% if row.file.auto_delete %}Switch auto-deletion off{% else %}Switch auto-deletion on{% endif %}">
@@ -115,7 +122,10 @@
                                 <span class="fs-switch__label">Auto-delete: {{ row.file.auto_delete|yesno:"on,off" }}</span>
                             </button>
                         </form>
-                        <form method="post" action="{% url 'polls:fileshare_delete' row.file.pk %}" data-confirm="Delete &quot;{{ row.file.original_name }}&quot; now? Its short link will stop working.">
+                        {% else %}
+                        <span class="fs-switch__label">Private archive &middot; 48-hour expiry</span>
+                        {% endif %}
+                        <form method="post" action="{% url 'polls:fileshare_delete' row.file.pk %}" data-confirm="Delete &quot;{{ row.file.original_name }}&quot; now?{% if row.file.namespace != 'torrent_delivery' %} Its short link will stop working.{% endif %}">
                             {% csrf_token %}
                             <button class="icon-btn" type="submit" aria-label="Delete {{ row.file.original_name }}" title="Delete file now">
                                 <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>

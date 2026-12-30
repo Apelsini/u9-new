@@ -85,6 +85,17 @@ class Urlentry(models.Model):
                 #  print('symbol no=',i,' is', str_num[i],' its position ',enc_str.find(str_num[i]),'  result is ',rest)
         return rest
 
+class IpLocationCache(models.Model):
+    ip = models.GenericIPAddressField(unique=True)
+    city = models.CharField(max_length=100, blank=True)
+    country = models.CharField(max_length=100, blank=True)
+    expires_at = models.DateTimeField(db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['ip']
+
+
 class Leads(models.Model):
     urlentry = models.ForeignKey(Urlentry, on_delete=models.CASCADE)
     follow_date = models.DateTimeField('date when link was followed', auto_now=True)
@@ -92,6 +103,8 @@ class Leads(models.Model):
     follower_os_info = models.TextField()
     follower_fromwhere = models.TextField()
     location = models.TextField(default="unrecognized")
+    city = models.CharField(max_length=100, blank=True)
+    country = models.CharField(max_length=100, blank=True)
     def __str__(self):
         return self.follower_info
 

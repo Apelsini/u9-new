@@ -158,8 +158,8 @@ class Command(BaseCommand):
                 url_text=url,
                 url_id=url_id,
                 url_short=short,
-                snapshot='https://api.screenshotmachine.com?key=7a0150&url=' + url + '&dimension=1024x768',
-                qr_code='https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' + url,
+                snapshot='',
+                qr_code=f'/qr/{short}.png',
                 datetime_available_from=available_from,
                 datetime_available_to=available_to,
                 partner_ads=partner_ads,
@@ -178,6 +178,7 @@ class Command(BaseCommand):
                     follower_os_info=DEVICES[(k * 2 + entry.url_id) % len(DEVICES)],
                     follower_fromwhere=IPS[(k + entry.url_id) % len(IPS)],
                     location=LOCATIONS[(k + entry.url_id * 3) % len(LOCATIONS)],
+                    country=LOCATIONS[(k + entry.url_id * 3) % len(LOCATIONS)],
                 )
                 follow_date = now - timedelta(
                     days=(k + entry.url_id) % 7,

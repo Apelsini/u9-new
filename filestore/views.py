@@ -9,7 +9,8 @@ from django.urls import reverse, reverse_lazy
 from django.views.decorators.http import require_POST, require_http_methods
 
 from . import services
-from .models import ShareLink, StoredFile
+from .media import media_details
+from .models import ShareLink, StoredFile, TorrentJob
 
 
 def is_customer(user):
@@ -22,23 +23,30 @@ def _locked(request):
 
 def _file_rows(user):
     files = (
-        StoredFile.objects.filter(owner=user, namespace=StoredFile.NAMESPACE_FILESHARE)
+        StoredFile.objects.filter(owner=user, namespace__in=[StoredFile.NAMESPACE_FILESHARE, 'torrent_delivery'])
         .select_related('share_link')
-        .prefetch_related('share_link__downloads')
+        .prefetch_related('share_link__downloads', 'torrent_delivery_jobs')
         .order_by('-created_at')
     )
     rows = []
     for stored in files:
-        share = getattr(stored, 'share_link', None)
-        if share is None:
-            share = services.create_share_link(stored)
-        logs = list(share.downloads.all())
+        torrent_job = next(iter(stored.torrent_delivery_jobs.all()), None)
+        if stored.namespace == 'torrent_delivery':
+            share = None
+            logs = []
+        else:
+            share = getattr(stored, 'share_link', None)
+            if share is None:
+                share = services.create_share_link(stored)
+            logs = list(share.downloads.all())
         rows.append({
             'file': stored,
             'share': share,
+            'torrent_job': torrent_job,
             'downloads': logs,
             'unique_ips': sorted({log.ip for log in logs if log.ip}),
-            'short_path': reverse('polls:fileshare_download', args=[share.token]),
+            'short_path': reverse('polls:fileshare_download', args=[share.token]) if share else None,
+            'media_path': reverse('polls:fileshare_play', args=[share.token]) if share and media_details(stored.original_name) else None,
         })
     return rows
 
@@ -120,10 +128,20 @@ def fileshare_delete(request, pk):
     if not is_customer(request.user):
         return _locked(request)
     stored = get_object_or_404(
-        StoredFile, pk=pk, owner=request.user, namespace=StoredFile.NAMESPACE_FILESHARE,
+        StoredFile, pk=pk, owner=request.user,
+        namespace__in=[StoredFile.NAMESPACE_FILESHARE, 'torrent_delivery'],
     )
+    job = TorrentJob.objects.filter(delivery_file=stored).first()
+    if job is not None and job.status == TorrentJob.TRANSFERRING:
+        messages.error(request, 'Wait for the active torrent transfer to finish before deleting this archive.')
+        return redirect('polls:fileshare')
     name = stored.original_name
-    services.delete_stored_file(stored)
+    if job is not None:
+        from .torrent_services import delete_torrent_job
+
+        delete_torrent_job(job)
+    else:
+        services.delete_stored_file(stored)
     messages.success(request, f'"{name}" was deleted and its short link stopped working.')
     return redirect('polls:fileshare')
 
@@ -135,6 +153,14 @@ def fileshare_download(request, token):
         return render(request, 'filestore/fileshare_gone.html', {'reason': 'missing'}, status=404)
 
     stored = link.stored_file
+    if stored.namespace == 'torrent_delivery':
+        if not (
+            request.user.is_authenticated
+            and is_customer(request.user)
+            and stored.owner_id == request.user.pk
+        ):
+            raise Http404('File not found')
+        return redirect('polls:torrent')
     if stored.is_expired():
         services.delete_stored_file(stored)
         return render(request, 'filestore/fileshare_gone.html', {'reason': 'expired'}, status=410)

@@ -24,19 +24,24 @@ Three things cause it together:
 
 What was changed in this repository to fix it permanently:
 
-* `iptocc.py` is now a **standard-library-only** IP-to-country module (RIR delegation files,
-  bisect lookup). `pandas`, `numpy` and `iptocc` are no longer installed, so OpenBLAS never loads.
-* `passenger_wsgi.py`, `manage.py` and all cron scripts (`notify.py`, `setlocation_records.py`,
-  `wc*.py`) set `OPENBLAS_NUM_THREADS=1`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`,
-  `NUMEXPR_NUM_THREADS=1`, `VECLIB_MAXIMUM_THREADS=1` before Django starts, as a safety net.
-* Do **not** `pip install pandas numpy iptocc` on the server. If another tool needs NumPy, export
-  `OPENBLAS_NUM_THREADS=1` before running it.
+* Link clicks now resolve public IP addresses through the HTTPS `ipwho.is` API and save the
+  returned city/country in the click record. Results are cached in PostgreSQL for 30 days; failed
+  lookups are retried after an hour. Private, loopback and reserved IPs are never sent to the API.
+* This sends visitors’ public IP addresses to `ipwho.is`; update the site privacy notice to explain
+  the processing. `setlocation_records.py` is now an optional batched backfill for older clicks.
+* `passenger_wsgi.py`, `manage.py` and cron scripts keep the existing single-thread BLAS safety
+  settings for other shared-host packages. The link shortener no longer imports `iptocc`, pandas,
+  or NumPy for click geolocation.
 
 ## 1. Requirements
 
 * cPanel with **Setup Python App** (Passenger / CloudLinux).
 * **Python 3.9 – 3.12** (the project uses Django 4.2 LTS). Python 3.13 is not supported by Django 4.2.
 * A PostgreSQL database and user (created in cPanel -> **PostgreSQL Databases**).
+* A host-installed Chrome/Chromium binary for local site snapshots. Set `SNAPSHOT_CHROME_BINARY`
+  in the cPanel Python app if it is not at a detected system path. The isolated headless renderer
+  disables page JavaScript and routes remote requests through a proxy that blocks non-public IPs.
+  Snapshots return a clear unavailable response until a compatible browser is installed.
 
 The paths below assume the cPanel account is `uby`, the app is in `/home/uby/website4` and
 public files are in `/home/uby/public_html`. Replace them if your account differs.
@@ -130,7 +135,39 @@ pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-`requirements.txt` contains only Django 4.2, `psycopg2-binary` and `requests`.
+`requirements.txt` installs Django 4.2, `psycopg2-binary`, `requests`, and `qrcode[pil]` for first-party QR PNG rendering.
+
+### 2.4.1 Install the torrent engine and keep its worker running
+
+The torrent client uses libtorrent-rasterbar through its **Python binding** (`import libtorrent`).
+The C++ runtime library alone is not sufficient, and `python-libtorrent` is not a supported
+PyPI dependency here. Do not add it to `requirements.txt` or attempt a `pip install` from PyPI.
+
+Ask the host administrator to install libtorrent-rasterbar **and the Python binding built for the
+same CPython ABI as the cPanel application** (this guide uses Python 3.10). A distro package may be
+named `python3-libtorrent`; package names and Python versions vary by host. The binding must be
+importable from the cPanel virtualenv. Test it using the app's interpreter:
+
+```bash
+/home/uby/virtualenv/website4/3.10/bin/python -c "import libtorrent as lt; print(lt.__version__)"
+```
+
+Run one persistent worker through a host-supported process supervisor that starts it again after
+reboot or exit. It must use the same virtualenv, database settings, and private `FILE_STORAGE_ROOT`
+as Passenger:
+
+```bash
+cd /home/uby/website4
+/home/uby/virtualenv/website4/3.10/bin/python manage.py run_torrent_worker --poll-seconds 2
+```
+
+The worker holds a PostgreSQL advisory lock for its lifetime; a second instance exits instead of
+starting parallel downloads. Do not schedule multiple copies as cron jobs. The hosting plan must
+allow a long-running background process and outbound tracker/peer traffic; if cPanel or the host
+prohibits persistent workers, the queue cannot download on that plan. Keep outbound firewall rules
+in place, including restrictions against private and link-local destinations. The worker listens
+on port 6881 for peer connections; inbound access improves peer reachability but is not required
+for every torrent.
 
 ### 2.5 Prepare directories, database and static files
 
@@ -150,15 +187,12 @@ python manage.py createsuperuser
 ignored by git and preserved across deploys (never created from the repository), so create
 them once on the server. The cron scripts expect them to exist.
 
-The new migrations (`authentication/0004...`, `polls/0007...`) are idempotent: they add only
-missing columns/table, so they work both on a fresh database and on the existing u9.by database.
+The new migrations (`authentication/0004...`, `filestore/0002_torrentjob`, `polls/0007...` and
+`polls/0008_iplocationcache_leads_city_leads_country`) are idempotent: they add only missing
+columns/tables, so they work both on a fresh database and on the existing u9.by database.
 
-Warm the IP-location cache once (downloads ~45 MB of RIR files into `iptocc_cache/`, reusable for
-7 days):
-
-```bash
-python -c "import iptocc; iptocc.load_rir_databases()"
-```
+No GeoIP dataset needs to be downloaded or warmed. New clicks are resolved as they arrive and
+cached in the database; the optional `setlocation_records.py` cron only backfills older records.
 
 ### 2.6 Restart and open the site
 
@@ -180,7 +214,8 @@ point there).
 
 cPanel -> **Cron Jobs**. Always run with the virtualenv Python and `cd` into the project first
 (cron starts in the home directory). Example commands (replace `/home/uby` and the Python version
-with your values):
+with your values). New clicks do not depend on a cron job; the following `setlocation_records.py`
+entry is optional and only backfills older click records missing city/country:
 
 ```cron
 * * * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.10/bin/python notify.py >> /home/uby/logs/notify.log 2>&1
@@ -245,7 +280,8 @@ shell before commands.
 | `STATIC_ROOT` / `MEDIA_ROOT` | `$PUBLIC_HTML/static` / `$PUBLIC_HTML/media` | Override if needed |
 | `EMAIL_HOST` / `EMAIL_PORT` / `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | `mail.u9.by` / `465` / `secrets.json` | SMTP settings |
 | `SECRETS_FILE` | `secrets.json` in project root | Alternative secrets location |
-| `IPT_OCC_CACHE_DIR` | `iptocc_cache/` in project root | RIR cache folder |
+| `PUBLIC_SITE_URL` | `https://u9.by` | Canonical origin embedded in locally rendered QR codes |
+| `SNAPSHOT_CHROME_BINARY` | Detected system Chrome/Chromium path | Override the executable used by the local snapshot renderer |
 | `FILE_STORAGE_ROOT` | `file_storage/` in project root | Private uploads for File Sharing (kept outside `public_html`) |
 | `FILESHARE_TTL_HOURS` | `48` | Hours before an uploaded file auto-deletes |
 | `FILESHARE_MAX_UPLOAD_MB` | `200` | Largest accepted upload |
@@ -324,9 +360,8 @@ shell before commands.
   The newest `~/.cpanel/logs/vc_*_git_deploy.log` contains the full command output and is safe
   to share for diagnosis (it has paths, not passwords).
 
-* **OpenBLAS / pthread error** – you are running `manage.py runserver` or something imports
-  NumPy/pandas. Use the Passenger URL instead of `runserver`. Management commands work with the
-  thread limits already set in `manage.py`. Never install `iptocc` from PyPI (it pulls pandas).
+* **OpenBLAS / pthread error** – use the Passenger URL instead of `runserver`, and keep the
+  existing single-thread settings. This app no longer imports NumPy/pandas for click geolocation.
 * **`DisallowedHost` / 400 Bad Request** – add the hostname to `ALLOWED_HOSTS` env var and restart
   (`touch tmp/restart.txt`).
 * **`relation "polls_webrecords" does not exist` / missing column** – run `python manage.py migrate`.

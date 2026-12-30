@@ -4,6 +4,8 @@ The file sharing tool is the first consumer (namespace ``fileshare``); the
 torrent client and other future tools reuse ``StoredFile`` with their own
 namespace, the same per-username folders and the same expiry rules.
 """
+import uuid
+
 from django.contrib.auth.models import User
 from django.db import models
 from django.utils import timezone
@@ -58,3 +60,53 @@ class DownloadLog(models.Model):
 
     def __str__(self):
         return f'{self.ip or "unknown IP"} @ {self.downloaded_at:%Y-%m-%d %H:%M}'
+
+
+class TorrentJob(models.Model):
+    QUEUED = 'queued'
+    PAUSED = 'paused'
+    DOWNLOADING = 'downloading'
+    READY = 'ready'
+    TRANSFERRING = 'transferring'
+    FAILED = 'failed'
+    DELETING = 'deleting'
+
+    STATUS_CHOICES = [
+        (QUEUED, 'Queued'),
+        (PAUSED, 'Paused'),
+        (DOWNLOADING, 'Downloading on server'),
+        (READY, 'Ready to transfer'),
+        (TRANSFERRING, 'Transferring to your device'),
+        (FAILED, 'Failed'),
+        (DELETING, 'Removing'),
+    ]
+
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='torrent_jobs')
+    source_file = models.ForeignKey(
+        StoredFile, on_delete=models.PROTECT, related_name='torrent_source_jobs',
+    )
+    delivery_file = models.ForeignKey(
+        StoredFile, on_delete=models.SET_NULL, null=True, blank=True, related_name='torrent_delivery_jobs',
+    )
+    work_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    name = models.CharField(max_length=255)
+    info_hash = models.CharField(max_length=80, blank=True, db_index=True)
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=QUEUED, db_index=True)
+    position = models.PositiveIntegerField(default=0)
+    download_progress = models.FloatField(default=0)
+    transfer_progress = models.FloatField(default=0)
+    total_bytes = models.PositiveBigIntegerField(default=0)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    error_message = models.CharField(max_length=500, blank=True)
+
+    class Meta:
+        ordering = ['position', 'created_at']
+        indexes = [
+            models.Index(fields=['status', 'created_at'], name='torrent_status_created'),
+            models.Index(fields=['owner', 'status', 'position'], name='torrent_owner_queue'),
+        ]
+
+    def __str__(self):
+        return f'{self.name} ({self.get_status_display()})'

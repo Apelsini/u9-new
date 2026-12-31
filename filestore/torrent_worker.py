@@ -211,12 +211,20 @@ def _process_job(session, libtorrent, job, poll_seconds):
                 _log_status(current.pk, status)
                 last_status_log = now
             progress = max(0.0, min(100.0, float(status.progress) * 100))
+            download_rate = 0 if current.status == TorrentJob.PAUSED else max(0, int(status.download_rate))
             TorrentJob.objects.filter(pk=current.pk).update(
                 download_progress=progress,
+                download_rate=download_rate,
                 total_bytes=int(status.total_wanted),
                 updated_at=timezone.now(),
             )
             if progress >= 100:
+                finished_at = timezone.now()
+                TorrentJob.objects.filter(pk=current.pk).update(
+                    finished_at=finished_at,
+                    download_rate=0,
+                    updated_at=finished_at,
+                )
                 delivery_file = make_delivery_archive(current, download_directory)
                 TorrentJob.objects.filter(pk=current.pk).update(
                     status=TorrentJob.READY,

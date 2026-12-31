@@ -67,6 +67,83 @@
     if (text) text.textContent = `${percent.toFixed(1)}%`
   }
 
+  const pad = (value) => String(value).padStart(2, '0')
+
+  const formatTime = (iso) => {
+    const date = new Date(iso)
+    if (Number.isNaN(date.getTime())) return '—'
+    return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+  }
+
+  const formatRate = (bytesPerSecond) => {
+    const rate = Number(bytesPerSecond) || 0
+    return `${(rate / 1e6).toFixed(2)} MB/s (${((rate * 8) / 1e6).toFixed(1)} Mbit/s)`
+  }
+
+  const formatDuration = (seconds) => {
+    let rest = Math.max(0, Math.round(Number(seconds) || 0))
+    const hours = Math.floor(rest / 3600)
+    rest -= hours * 3600
+    const minutes = Math.floor(rest / 60)
+    const secs = rest - minutes * 60
+    if (hours) return `${hours} h ${minutes} min ${secs} s`
+    if (minutes) return `${minutes} min ${secs} s`
+    return `${secs} s`
+  }
+
+  const formatSize = (bytes) => {
+    const units = ['bytes', 'KB', 'MB', 'GB', 'TB']
+    let value = Number(bytes) || 0
+    let unit = 0
+    while (value >= 1024 && unit < units.length - 1) {
+      value /= 1024
+      unit += 1
+    }
+    return unit ? `${value.toFixed(1)} ${units[unit]}` : `${value} ${units[0]}`
+  }
+
+  const renderTiming = (element, job) => {
+    if (!element) return
+    const timing = job.timing || {}
+    const items = []
+    const add = (label, value, className) => items.push({ label, value, className })
+
+    if (job.status === 'downloading') add('Download speed', formatRate(timing.download_rate))
+    if (timing.started_at) add('Download started', formatTime(timing.started_at))
+    if (timing.finished_at) {
+      add('Download finished', formatTime(timing.finished_at))
+    } else if (job.status === 'downloading') {
+      add(
+        'Estimated finish',
+        timing.eta_seconds != null
+          ? `${formatTime(new Date(Date.now() + timing.eta_seconds * 1000).toISOString())} (in ${formatDuration(timing.eta_seconds)})`
+          : 'Waiting for peers…'
+      )
+    }
+    if (timing.average_rate) add('Average speed', formatRate(timing.average_rate))
+    if (timing.duration_seconds != null && job.total_bytes) {
+      add(
+        'Summary',
+        `${formatSize(job.total_bytes)} downloaded in ${formatDuration(timing.duration_seconds)}`,
+        'torrent-job__summary'
+      )
+    }
+
+    element.replaceChildren(
+      ...items.map(({ label, value, className }) => {
+        const group = document.createElement('div')
+        if (className) group.className = className
+        const term = document.createElement('dt')
+        term.textContent = label
+        const detail = document.createElement('dd')
+        detail.textContent = value
+        group.append(term, detail)
+        return group
+      })
+    )
+    element.hidden = !items.length
+  }
+
   const refresh = async () => {
     try {
       const response = await fetch(list.dataset.statusUrl, {
@@ -116,6 +193,7 @@
           message.textContent = job.error_message || ''
           message.hidden = !job.error_message
         }
+        renderTiming(row.querySelector('[data-job-timing]'), job)
         updateProgress(row.querySelector('[data-download-progress]'), job.download_progress)
         updateProgress(row.querySelector('[data-transfer-progress]'), job.transfer_progress)
         if (transferSection) transferSection.hidden = job.status !== 'transferring'

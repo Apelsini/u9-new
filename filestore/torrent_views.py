@@ -59,10 +59,30 @@ def _status_text(job):
     return job.get_status_display()
 
 
+def _job_timing(job):
+    timing = {
+        'started_at': job.started_at.isoformat() if job.started_at else None,
+        'finished_at': job.finished_at.isoformat() if job.finished_at else None,
+        'download_rate': job.download_rate if job.status == TorrentJob.DOWNLOADING else 0,
+        'eta_seconds': None,
+        'duration_seconds': None,
+        'average_rate': None,
+    }
+    if job.started_at and job.finished_at:
+        duration = max(1.0, (job.finished_at - job.started_at).total_seconds())
+        timing['duration_seconds'] = round(duration)
+        timing['average_rate'] = job.total_bytes / duration if job.total_bytes else None
+    elif job.status == TorrentJob.DOWNLOADING and job.download_rate > 0 and job.total_bytes:
+        remaining = job.total_bytes * max(0.0, 100.0 - job.download_progress) / 100.0
+        timing['eta_seconds'] = round(remaining / job.download_rate)
+    return timing
+
+
 def _job_json(job):
     can_control = job.status in (TorrentJob.QUEUED, TorrentJob.PAUSED, TorrentJob.DOWNLOADING)
     return {
         'id': job.pk,
+        'timing': _job_timing(job),
         'media_files': torrent_media_files(job),
         'status': job.status,
         'status_text': _status_text(job),
@@ -211,9 +231,13 @@ def torrent_retry(request, pk):
     job = get_object_or_404(TorrentJob, pk=pk, owner=request.user, status=TorrentJob.FAILED)
     job.status = TorrentJob.QUEUED
     job.started_at = None
+    job.finished_at = None
+    job.download_rate = 0
     job.error_message = ''
     job.position = queue_position_for(request.user)
-    job.save(update_fields=['status', 'started_at', 'error_message', 'position', 'updated_at'])
+    job.save(update_fields=[
+        'status', 'started_at', 'finished_at', 'download_rate', 'error_message', 'position', 'updated_at',
+    ])
     messages.success(request, f'«{job.name}» возвращен в конец очереди.')
     return redirect('polls:torrent')
 

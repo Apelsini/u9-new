@@ -28,7 +28,7 @@ def image_upload(name='old.jpg', size=(1200, 800), fmt='JPEG'):
     return SimpleUploadedFile(name, buffer.getvalue(), content_type='image/jpeg')
 
 
-def fake_pipeline(image, options, progress, max_output_pixels=None):
+def fake_pipeline(image, options, progress, max_output_pixels=None, log=None):
     progress(1.0)
     width, height = image.size
     return image.resize((width * 2, height * 2)), ['stub']

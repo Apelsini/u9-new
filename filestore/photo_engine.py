@@ -12,7 +12,10 @@ Everything runs on the CPU with ONNX Runtime, one thread by default, because the
 CloudLinux account limits processes and threads. Large images are processed in overlapping
 tiles so memory stays bounded.
 """
+import gc
 import math
+import resource
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -104,12 +107,20 @@ def _threads():
     return max(1, int(getattr(settings, 'PHOTO_RESTORE_THREADS', 1)))
 
 
-def runtime_available():
+def thread_count():
+    return _threads()
+
+
+def runtime_version():
     try:
-        import onnxruntime  # noqa: F401
+        import onnxruntime
     except ImportError:
-        return False
-    return True
+        return None
+    return onnxruntime.__version__
+
+
+def runtime_available():
+    return runtime_version() is not None
 
 
 def model_ready(key):
@@ -146,6 +157,10 @@ def _session(key):
     options.inter_op_num_threads = 1
     options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
     options.log_severity_level = 3
+    # The arena and memory-pattern planner keep large buffers alive; the shared host's
+    # memory limit kills the process (silently, SIGKILL) when they grow.
+    options.enable_cpu_mem_arena = False
+    options.enable_mem_pattern = False
     session = ort.InferenceSession(
         str(model_dir() / MODELS[key][0].name), sess_options=options, providers=['CPUExecutionProvider'],
     )
@@ -217,6 +232,7 @@ def _resize_channel(channel, size):
 
 def colorize(image, strength, progress=lambda fraction: None):
     session = _session('colorize')
+    progress(0.1)
     small = np.asarray(image.resize((COLORIZE_SIZE, COLORIZE_SIZE), Image.BICUBIC), dtype=np.float32) / 255.0
     small_l, _, _ = rgb_to_lab(small)
     zeros = np.zeros_like(small_l)
@@ -308,7 +324,8 @@ def fit_for_output(image, scale, max_output_pixels):
     return image.resize(size, Image.LANCZOS), True
 
 
-def run_pipeline(image, options, progress=lambda fraction: None, max_output_pixels=None):
+def run_pipeline(image, options, progress=lambda fraction: None, max_output_pixels=None,
+                 log=lambda message: None):
     """Apply the enabled stages in order. ``options`` is a validated settings dict."""
     stages = [key for key in ('colorize', 'denoise', 'upscale') if options[key]['enabled']]
     if not stages:
@@ -318,6 +335,11 @@ def run_pipeline(image, options, progress=lambda fraction: None, max_output_pixe
         def stage_progress(fraction, index=index):
             progress((index + max(0.0, min(1.0, fraction))) / len(stages))
 
+        if index:
+            release_sessions()
+            gc.collect()
+        log(f'Stage {key} on {image.size[0]}x{image.size[1]} ...')
+        stage_started = time.monotonic()
         settings_for = options[key]
         if key == 'colorize':
             image = colorize(image, settings_for['strength'] / 100.0, stage_progress)
@@ -330,5 +352,7 @@ def run_pipeline(image, options, progress=lambda fraction: None, max_output_pixe
                 if shrunk:
                     notes.append('The input was reduced before upscaling to stay within the size limit.')
             image = upscale(image, scale, settings_for['mode'], stage_progress)
+        log(f'Stage {key} finished in {time.monotonic() - stage_started:.1f}s, '
+            f'peak memory {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024:.0f} MB')
     progress(1.0)
     return image, notes

@@ -10,6 +10,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import photo_engine, photo_services
 from .models import PhotoProject
+from .photo_worker import worker_alive
 from .torrent_views import is_customer
 
 STATUS_TEXT = {
@@ -29,21 +30,27 @@ def _owned(request, pk):
     return get_object_or_404(PhotoProject.objects.select_related('owner'), pk=pk, owner=request.user)
 
 
-def _job_json(project, kind):
+WORKER_DOWN_TEXT = 'Waiting for the server worker (it is not running, the job will start when it does)'
+
+
+def _job_json(project, kind, worker_up=True):
     status = getattr(project, f'{kind}_status')
+    busy = status in (PhotoProject.QUEUED, PhotoProject.RUNNING)
     return {
         'status': status,
-        'status_text': STATUS_TEXT[status],
+        'status_text': STATUS_TEXT[status] if worker_up or not busy else WORKER_DOWN_TEXT,
+        'worker_alive': worker_up,
         'progress': getattr(project, f'{kind}_progress'),
         'error': getattr(project, f'{kind}_error'),
         'notes': getattr(project, f'{kind}_notes'),
         'settings': getattr(project, f'{kind}_settings') or None,
-        'busy': status in (PhotoProject.QUEUED, PhotoProject.RUNNING),
+        'busy': busy,
     }
 
 
 def project_json(project):
     files = photo_services.file_entries(project)
+    worker_up = worker_alive()
     for entry in files:
         base = reverse('polls:restore_file', args=[project.pk, entry['kind']])
         entry['url'] = f'{base}?v={entry["version"]}'
@@ -57,8 +64,8 @@ def project_json(project):
         'full_height': project.full_height,
         'created_at': project.created_at.isoformat(),
         'expires_at': project.expires_at.isoformat(),
-        'preview': _job_json(project, 'preview'),
-        'full': _job_json(project, 'full'),
+        'preview': _job_json(project, 'preview', worker_up),
+        'full': _job_json(project, 'full', worker_up),
         'files': files,
         'status_url': reverse('polls:restore_status', args=[project.pk]),
         'preview_url': reverse('polls:restore_run', args=[project.pk, 'preview']),

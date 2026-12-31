@@ -1,4 +1,49 @@
 (() => {
+  const zone = document.getElementById('torrent-dropzone')
+  const input = document.getElementById('torrent-file')
+  const picked = document.getElementById('torrent-picked')
+  if (!zone || !input) return
+
+  const isTorrent = (file) => file && file.name.toLowerCase().endsWith('.torrent')
+
+  const showPicked = () => {
+    const file = input.files && input.files[0]
+    if (picked) picked.textContent = file ? `Selected: ${file.name}` : 'No file chosen yet.'
+  }
+
+  input.addEventListener('change', showPicked)
+
+  const hasFiles = (event) => Array.from(event.dataTransfer?.types || []).includes('Files')
+
+  ;['dragenter', 'dragover'].forEach((name) => {
+    zone.addEventListener(name, (event) => {
+      if (!hasFiles(event)) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'copy'
+      zone.classList.add('is-dragover')
+    })
+  })
+
+  zone.addEventListener('dragleave', (event) => {
+    if (!zone.contains(event.relatedTarget)) zone.classList.remove('is-dragover')
+  })
+
+  zone.addEventListener('drop', (event) => {
+    event.preventDefault()
+    zone.classList.remove('is-dragover')
+    const file = Array.from(event.dataTransfer?.files || []).find(isTorrent)
+    if (!file) {
+      if (picked) picked.textContent = 'Only .torrent files can be dropped here.'
+      return
+    }
+    const transfer = new DataTransfer()
+    transfer.items.add(file)
+    input.files = transfer.files
+    showPicked()
+  })
+})()
+
+;(() => {
   const list = document.querySelector('#torrent-list[data-status-url]')
   if (!list) return
 

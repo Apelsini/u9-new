@@ -40,9 +40,18 @@
 
         <form class="panel torrent-upload" method="post" action="{{ upload_url }}" enctype="multipart/form-data">
             {% csrf_token %}
-            <label class="torrent-upload__label" for="torrent-file">Torrent metadata file</label>
-            <div class="torrent-upload__controls">
-                <input id="torrent-file" type="file" name="torrent" accept=".torrent,application/x-bittorrent" required>
+            <div class="dropzone" id="torrent-dropzone">
+                <input class="sr-only" id="torrent-file" type="file" name="torrent" accept=".torrent,application/x-bittorrent" required>
+                <label class="dropzone__pick" for="torrent-file">
+                    <span class="dropzone__icon" aria-hidden="true">
+                        <svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg>
+                    </span>
+                    <span class="dropzone__copy">
+                        <strong>Drag &amp; drop a .torrent file here</strong>
+                        <span>or click to browse your computer</span>
+                    </span>
+                </label>
+                <p class="dropzone__picked" id="torrent-picked" aria-live="polite">No file chosen yet.</p>
                 <button class="btn btn--red" type="submit"{% if pending_count >= max_pending %} disabled{% endif %}>
                     <svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg>
                     Add to my queue
@@ -145,5 +154,5 @@
 {% endblock %}
 
 {% block Scripts %}
-<script src="{% static 'desk/torrent.js' %}" defer></script>
+<script src="{% static 'desk/torrent.js' %}?v=20261231" defer></script>
 {% endblock %}

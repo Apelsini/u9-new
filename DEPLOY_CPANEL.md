@@ -109,7 +109,7 @@ cPanel -> **Setup Python App** -> **Create Application**:
 
 | Field | Value |
 | --- | --- |
-| Python version | 3.10 (or 3.9 / 3.11 / 3.12) |
+| Python version | 3.12 (or 3.9 / 3.10 / 3.11) |
 | Application root | `website4` (=> `/home/uby/website4`) |
 | Application URL | `u9.by` (add `www.u9.by` too if needed) |
 | Application startup file | `passenger_wsgi.py` |
@@ -118,7 +118,7 @@ cPanel -> **Setup Python App** -> **Create Application**:
 cPanel shows an activation command, e.g.
 
 ```bash
-source /home/uby/virtualenv/website4/3.10/bin/activate && cd /home/uby/website4
+source /home/uby/virtualenv/website4/3.12/bin/activate && cd /home/uby/website4
 ```
 
 Use that path in `.cpanel.yml` (`VIRTUALENV`) if your version number differs.
@@ -129,7 +129,7 @@ Optional environment variables can be added in the same screen (section 5). At m
 ### 2.4 Install dependencies
 
 ```bash
-source /home/uby/virtualenv/website4/3.10/bin/activate
+source /home/uby/virtualenv/website4/3.12/bin/activate
 cd /home/uby/website4
 pip install --upgrade pip
 pip install -r requirements.txt
@@ -144,12 +144,12 @@ The C++ runtime library alone is not sufficient, and `python-libtorrent` is not 
 PyPI dependency here. Do not add it to `requirements.txt` or attempt a `pip install` from PyPI.
 
 Ask the host administrator to install libtorrent-rasterbar **and the Python binding built for the
-same CPython ABI as the cPanel application** (this guide uses Python 3.10). A distro package may be
+same CPython ABI as the cPanel application** (this guide uses Python 3.12). A distro package may be
 named `python3-libtorrent`; package names and Python versions vary by host. The binding must be
 importable from the cPanel virtualenv. Test it using the app's interpreter:
 
 ```bash
-/home/uby/virtualenv/website4/3.10/bin/python -c "import libtorrent as lt; print(lt.__version__)"
+/home/uby/virtualenv/website4/3.12/bin/python -c "import libtorrent as lt; print(lt.__version__)"
 ```
 
 Run one persistent worker through a host-supported process supervisor that starts it again after
@@ -158,7 +158,7 @@ as Passenger:
 
 ```bash
 cd /home/uby/website4
-/home/uby/virtualenv/website4/3.10/bin/python manage.py run_torrent_worker --poll-seconds 2
+/home/uby/virtualenv/website4/3.12/bin/python manage.py run_torrent_worker --poll-seconds 2
 ```
 
 The worker holds a PostgreSQL advisory lock for its lifetime; a second instance exits instead of
@@ -218,12 +218,12 @@ with your values). New clicks do not depend on a cron job; the following `setloc
 entry is optional and only backfills older click records missing city/country:
 
 ```cron
-* * * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.10/bin/python notify.py >> /home/uby/logs/notify.log 2>&1
-*/2 * * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.10/bin/python setlocation_records.py >> /home/uby/logs/setlocation.log 2>&1
-0 * * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.10/bin/python purgefiles.py >> /home/uby/logs/files.log 2>&1
-*/15 * * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.10/bin/python wc15m.py >> /home/uby/logs/wc.log 2>&1
-0 * * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.10/bin/python wc60m.py >> /home/uby/logs/wc.log 2>&1
-0 */2 * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.10/bin/python wc2h.py >> /home/uby/logs/wc.log 2>&1
+* * * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.12/bin/python notify.py >> /home/uby/logs/notify.log 2>&1
+*/2 * * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.12/bin/python setlocation_records.py >> /home/uby/logs/setlocation.log 2>&1
+0 * * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.12/bin/python purgefiles.py >> /home/uby/logs/files.log 2>&1
+*/15 * * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.12/bin/python wc15m.py >> /home/uby/logs/wc.log 2>&1
+0 * * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.12/bin/python wc60m.py >> /home/uby/logs/wc.log 2>&1
+0 */2 * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.12/bin/python wc2h.py >> /home/uby/logs/wc.log 2>&1
 ```
 
 Add `wc4h.py`, `wc8h.py`, `wc24h.py`, `wc2d.py`, `wc4d.py`, `wc7d.py` with matching schedules

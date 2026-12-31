@@ -7,7 +7,7 @@ set -euo pipefail
 SOURCE="${SOURCE:-/home/uby/website4_git/}"
 DEPLOYPATH="${DEPLOYPATH:-/home/uby/website4/}"
 PUBLICHTML="${PUBLICHTML:-/home/uby/public_html/}"
-VIRTUALENV="${VIRTUALENV:-/home/uby/virtualenv/website4/3.10/}"
+VIRTUALENV="${VIRTUALENV:-/home/uby/virtualenv/website4/3.12/}"
 
 step() { printf '\n== %s ==\n' "$1"; }
 

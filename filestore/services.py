@@ -16,6 +16,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from django.conf import settings
+from django.core.exceptions import SuspiciousFileOperation
 from django.db import IntegrityError
 from django.db.models import F
 from django.utils import timezone
@@ -50,9 +51,18 @@ def stored_file_path(stored):
 
 def save_upload(user, uploaded_file, namespace=StoredFile.NAMESPACE_FILESHARE):
     original = os.path.basename(uploaded_file.name or 'file')[:255] or 'file'
-    safe_name = get_valid_filename(original)[:120] or 'file'
-    suffix = Path(safe_name).suffix[:16]
-    stem = Path(safe_name).stem[:80] or 'file'
+    # Passenger on cPanel may run Python with an ASCII filesystem encoding, where a
+    # non-ASCII path raises UnicodeEncodeError. The original name stays in the DB.
+    ascii_name = original.encode('ascii', 'ignore').decode('ascii')
+    try:
+        safe_name = get_valid_filename(ascii_name)[:120] if ascii_name.strip(' .') else ''
+    except SuspiciousFileOperation:
+        safe_name = ''
+    safe_name = safe_name or 'file'
+    suffix = re.sub(r'[^A-Za-z0-9.]', '', Path(original).suffix)[:16]
+    if suffix == '.':
+        suffix = ''
+    stem = Path(safe_name).stem.strip('._')[:80] or 'file'
 
     folder_name = user_folder_name(user.username)
     folder = storage_root() / folder_name

@@ -20,6 +20,8 @@ from .torrent_services import (
 logger = logging.getLogger(__name__)
 POSTGRES_LOCK_ID = 917_440_281
 IP_FILTER_BLOCKED = 1
+UPLOAD_RATE_LIMIT = 64 * 1024
+STATUS_LOG_INTERVAL_SECONDS = 30
 PRIVATE_IP_RANGES = [
     ('0.0.0.0', '0.255.255.255'),
     ('10.0.0.0', '10.255.255.255'),
@@ -65,15 +67,31 @@ def _release_global_lock(lock):
     kind.close()
 
 
+def _alert_mask(libtorrent):
+    category = getattr(libtorrent, 'alert_category', None)
+    if category is None:
+        return None
+    mask = 0
+    for name in ('error', 'tracker', 'status'):
+        mask |= int(getattr(category, name, 0))
+    return mask or None
+
+
 def _session(libtorrent):
-    session = libtorrent.session({
+    settings = {
         'enable_dht': True,
         'enable_lsd': False,
         'enable_upnp': False,
         'enable_natpmp': False,
         'listen_interfaces': '0.0.0.0:6881,[::]:6881',
-        'upload_rate_limit': 1,
-    })
+        # libtorrent throttles protocol messages (handshakes, piece requests) with the
+        # upload limit too, so a near-zero value stalls downloads entirely.
+        'upload_rate_limit': UPLOAD_RATE_LIMIT,
+    }
+    alert_mask = _alert_mask(libtorrent)
+    if alert_mask is not None:
+        settings['alert_mask'] = alert_mask
+    session = libtorrent.session(settings)
     ip_filter = libtorrent.ip_filter()
     for first, last in PRIVATE_IP_RANGES:
         # The Python binding takes address strings and exposes no named constant for the
@@ -103,11 +121,39 @@ def _claim_next_job():
 
 
 def _remove_handle(session, handle):
-    if handle is not None:
-        try:
+    if handle is None:
+        return None
+    try:
+        if handle.is_valid():
             session.remove_torrent(handle)
+    except Exception:
+        logger.exception('Could not remove torrent handle')
+    return None
+
+
+def _log_session_alerts(session):
+    try:
+        alerts = session.pop_alerts()
+    except Exception:
+        return
+    for alert in alerts:
+        try:
+            logger.info('libtorrent: %s', alert.message())
         except Exception:
-            logger.exception('Could not remove torrent handle')
+            continue
+
+
+def _log_status(job_pk, status):
+    logger.info(
+        'Torrent job %s: state=%s peers=%s seeds=%s down=%.1f KiB/s progress=%.2f%% tracker=%s',
+        job_pk,
+        status.state,
+        status.num_peers,
+        status.num_seeds,
+        float(status.download_rate) / 1024,
+        float(status.progress) * 100,
+        getattr(status, 'current_tracker', '') or '-',
+    )
 
 
 def _process_job(session, libtorrent, job, poll_seconds):
@@ -138,13 +184,14 @@ def _process_job(session, libtorrent, job, poll_seconds):
             updated_at=timezone.now(),
         )
 
+        last_status_log = 0.0
         while True:
             current = TorrentJob.objects.select_related('owner').filter(pk=job.pk).first()
             if current is None:
-                _remove_handle(session, handle)
+                handle = _remove_handle(session, handle)
                 return
             if current.status == TorrentJob.DELETING or not current.owner.is_staff:
-                _remove_handle(session, handle)
+                handle = _remove_handle(session, handle)
                 delete_torrent_job(current)
                 return
             if current.status == TorrentJob.PAUSED:
@@ -158,6 +205,11 @@ def _process_job(session, libtorrent, job, poll_seconds):
                     )
 
             status = handle.status()
+            _log_session_alerts(session)
+            now = time.monotonic()
+            if now - last_status_log >= STATUS_LOG_INTERVAL_SECONDS:
+                _log_status(current.pk, status)
+                last_status_log = now
             progress = max(0.0, min(100.0, float(status.progress) * 100))
             TorrentJob.objects.filter(pk=current.pk).update(
                 download_progress=progress,
@@ -174,12 +226,12 @@ def _process_job(session, libtorrent, job, poll_seconds):
                     error_message='',
                     updated_at=timezone.now(),
                 )
-                _remove_handle(session, handle)
-                handle = None
+                handle = _remove_handle(session, handle)
                 return
             time.sleep(poll_seconds)
     except Exception as exc:
         logger.exception('Torrent job %s failed', job.pk)
+        handle = _remove_handle(session, handle)
         clear_failed_job(job, exc)
     finally:
         _remove_handle(session, handle)

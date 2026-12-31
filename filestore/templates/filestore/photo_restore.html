@@ -1,0 +1,239 @@
+{% extends 'polls/base.html' %}
+{% load static %}
+{% block Title %}Photo Restore — U9{% endblock %}
+{% block Description %}Restore old photos on the U9 server: AI colorize, denoise and upscale with a quick preview before full processing.{% endblock %}
+
+{% block Body %}
+<section class="page-hero" style="--hero-img: url('{% static 'desk/img/tool-brush.webp' %}');">
+    <div class="wrap page-hero__inner">
+        <span class="page-hero__icon" aria-hidden="true"><svg class="icon"><use href="#i-brush"></use></svg></span>
+        <div>
+            <p class="kicker">Tool 06 &middot; Photos</p>
+            <h1>Photo Restore</h1>
+            <p class="page-hero__lead">Upload an old photo, try the settings on a small preview, then process the full-size image. Three AI steps run in order: Colorize, Denoise and Upscale. Your files stay on the server for 48 hours.</p>
+            <div class="page-hero__actions">
+                <span class="status-tag status-tag--live">Customers only &middot; {{ projects|length }} of {{ max_projects }} projects</span>
+                <a class="btn" href="{% url 'polls:index' %}">
+                    <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg>
+                    Back to the desk
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+
+{% if not engine.ready %}
+<section class="paper-section paper-section--tight">
+    <div class="wrap">
+        <div class="note torrent-notice" role="status">
+            The AI engine is not fully installed on this server yet{% if not engine.runtime %} (ONNX Runtime is missing){% else %} (some models are not downloaded){% endif %}. You can upload photos and queue jobs; they run once the administrator finishes the setup.
+        </div>
+    </div>
+</section>
+{% endif %}
+
+{% if show_limit %}
+<section class="paper-section paper-section--dots paper-section--tight" aria-labelledby="restore-limit-title">
+    <div class="wrap">
+        <div class="panel restore-limit" role="alert">
+            <h2 id="restore-limit-title">You have reached {{ max_projects }} projects</h2>
+            <p>A new photo creates a new project folder, and the server keeps at most {{ max_projects }} of them. Delete earlier projects to upload a new photo. Projects are also removed automatically 48 hours after upload.</p>
+            <ul class="restore-limit__list">
+                {% for project in projects|slice:"-5:" %}
+                <li>
+                    <span>{{ project.original_name }} &middot; {{ project.created_at|date:"d.m.Y H:i" }}</span>
+                    <form method="post" action="{% url 'polls:restore_delete' project.pk %}" data-confirm="Delete project {{ project.original_name }} and all its files?">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="limit">
+                        <button class="btn btn--sm btn--ghost" type="submit">Delete</button>
+                    </form>
+                </li>
+                {% endfor %}
+            </ul>
+            <p class="hint">These are your five oldest projects. All projects are listed at the bottom of the page.</p>
+        </div>
+    </div>
+</section>
+{% endif %}
+
+<section class="paper-section paper-section--dots paper-section--tight" aria-labelledby="restore-upload-title">
+    <div class="wrap">
+        <div class="section-head">
+            <div>
+                <p class="kicker">New project</p>
+                <h2 id="restore-upload-title">Upload a photo</h2>
+            </div>
+            <p>JPEG, PNG, WebP, TIFF or BMP, up to {{ max_upload_mb }} MB and {{ max_megapixels }} megapixels.</p>
+        </div>
+        <form class="panel torrent-upload" method="post" action="{% url 'polls:restore_upload' %}" enctype="multipart/form-data">
+            {% csrf_token %}
+            <div class="dropzone" id="restore-dropzone">
+                <input class="sr-only" id="restore-file" type="file" name="photo" accept="image/jpeg,image/png,image/webp,image/tiff,image/bmp" required>
+                <label class="dropzone__pick" for="restore-file">
+                    <span class="dropzone__icon" aria-hidden="true">
+                        <svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg>
+                    </span>
+                    <span class="dropzone__copy">
+                        <strong>Drag &amp; drop a photo here</strong>
+                        <span>or click to browse your computer</span>
+                    </span>
+                </label>
+                <p class="dropzone__picked" id="restore-picked" aria-live="polite">No file chosen yet.</p>
+                <button class="btn btn--red" type="submit"{% if limit_reached %} disabled{% endif %}>
+                    <svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg>
+                    Upload &amp; create project
+                </button>
+            </div>
+            {% if limit_reached %}
+            <p class="hint">You have {{ max_projects }} projects. <a href="?limit=1">Delete earlier projects</a> to upload a new photo.</p>
+            {% else %}
+            <p class="hint">A web thumbnail is made right after upload. Each photo gets its own private folder.</p>
+            {% endif %}
+        </form>
+    </div>
+</section>
+
+{% if current %}
+<section class="paper-section paper-section--dots" aria-labelledby="restore-work-title" id="restore-app">
+    <div class="wrap">
+        <div class="section-head">
+            <div>
+                <p class="kicker">Project</p>
+                <h2 id="restore-work-title">{{ current.original_name }}</h2>
+            </div>
+            <p>{{ current.width }}&times;{{ current.height }} px &middot; kept until {{ current.expires_at|date:"d.m.Y H:i" }}</p>
+        </div>
+
+        <div class="restore-layout">
+            <div class="panel restore-stage">
+                <div class="restore-compare" id="restore-compare" data-has-after="false">
+                    <img class="restore-compare__img" id="restore-before" src="" alt="Original thumbnail of {{ current.original_name }}" width="{{ current.width }}" height="{{ current.height }}">
+                    <div class="restore-compare__after" id="restore-after-wrap" hidden>
+                        <img class="restore-compare__img" id="restore-after" src="" alt="Restored preview of {{ current.original_name }}">
+                    </div>
+                    <span class="restore-compare__tag restore-compare__tag--before">Before</span>
+                    <span class="restore-compare__tag restore-compare__tag--after" id="restore-after-tag" hidden>After</span>
+                    <div class="restore-compare__handle" id="restore-handle" hidden aria-hidden="true"></div>
+                </div>
+                <label class="restore-compare__range" id="restore-range-label" hidden>
+                    <span class="sr-only">Compare original and restored preview</span>
+                    <input type="range" id="restore-range" min="0" max="100" value="50">
+                </label>
+                <p class="restore-stage__status" id="restore-status" aria-live="polite">Choose settings and press Preview.</p>
+                <div class="restore-progress" id="restore-progress" hidden>
+                    <progress max="100" value="0" id="restore-progress-bar" aria-label="Processing progress"></progress>
+                    <span id="restore-progress-text">0%</span>
+                </div>
+            </div>
+
+            <form class="panel restore-controls" id="restore-controls" novalidate>
+                <fieldset class="restore-step">
+                    <legend>
+                        <span class="restore-step__num">1</span>
+                        Colorize
+                        <label class="switch"><input type="checkbox" name="colorize_enabled"><span class="switch__track" aria-hidden="true"></span><span class="sr-only">Enable Colorize</span></label>
+                    </legend>
+                    <p class="hint">Turns a black-and-white photo into colour (DDColor). Off by default.</p>
+                    <label class="restore-slider">
+                        <span>Colour strength <output data-for="colorize_strength">100%</output></span>
+                        <input type="range" name="colorize_strength" min="0" max="100" step="5" value="100">
+                    </label>
+                </fieldset>
+
+                <fieldset class="restore-step">
+                    <legend>
+                        <span class="restore-step__num">2</span>
+                        Denoise
+                        <label class="switch"><input type="checkbox" name="denoise_enabled"><span class="switch__track" aria-hidden="true"></span><span class="sr-only">Enable Denoise</span></label>
+                    </legend>
+                    <p class="hint">Removes grain, scan noise, offset-print dots and JPEG artefacts (SCUNet).</p>
+                    <label class="restore-slider">
+                        <span>Strength <output data-for="denoise_strength">80%</output></span>
+                        <input type="range" name="denoise_strength" min="0" max="100" step="5" value="80">
+                    </label>
+                    <div class="segmented" role="radiogroup" aria-label="Denoise model">
+                        <label><input type="radio" name="denoise_mode" value="faithful"><span>Faithful</span></label>
+                        <label><input type="radio" name="denoise_mode" value="strong"><span>Strong (GAN)</span></label>
+                    </div>
+                </fieldset>
+
+                <fieldset class="restore-step">
+                    <legend>
+                        <span class="restore-step__num">3</span>
+                        Upscale
+                        <label class="switch"><input type="checkbox" name="upscale_enabled"><span class="switch__track" aria-hidden="true"></span><span class="sr-only">Enable Upscale</span></label>
+                    </legend>
+                    <p class="hint">AI super-resolution that redraws detail (Real-ESRGAN), not a plain resize.</p>
+                    <div class="segmented" role="radiogroup" aria-label="Upscale factor">
+                        <label><input type="radio" name="upscale_scale" value="2"><span>2&times;</span></label>
+                        <label><input type="radio" name="upscale_scale" value="4"><span>4&times;</span></label>
+                    </div>
+                    <div class="segmented" role="radiogroup" aria-label="Upscale model">
+                        <label><input type="radio" name="upscale_mode" value="fast"><span>Fast</span></label>
+                        <label><input type="radio" name="upscale_mode" value="quality"><span>Quality</span></label>
+                    </div>
+                </fieldset>
+
+                <p class="restore-controls__error" id="restore-error" role="alert"></p>
+                <div class="restore-controls__actions">
+                    <button class="btn btn--ghost" type="button" id="restore-preview-btn">Preview</button>
+                    <button class="btn btn--red" type="button" id="restore-process-btn">Process full size</button>
+                </div>
+                <p class="hint">Preview runs on the thumbnail. Process runs the same settings on the full-size photo. New settings overwrite the previous result.</p>
+            </form>
+        </div>
+
+        <div class="panel restore-files">
+            <h3>Project files</h3>
+            <ul class="torrent-files__list" id="restore-files"></ul>
+            <p class="hint" id="restore-full-note"></p>
+            <form method="post" action="{% url 'polls:restore_delete' current.pk %}" data-confirm="Delete this project and all its files?">
+                {% csrf_token %}
+                <button class="btn btn--sm btn--ghost" type="submit">Delete this project</button>
+            </form>
+        </div>
+    </div>
+</section>
+{{ current_json|json_script:"restore-project" }}
+{{ defaults|json_script:"restore-defaults" }}
+{% endif %}
+
+<section class="paper-section paper-section--dots paper-section--tight" aria-labelledby="restore-projects-title">
+    <div class="wrap">
+        <div class="section-head">
+            <div>
+                <p class="kicker">Your folders</p>
+                <h2 id="restore-projects-title">Projects</h2>
+            </div>
+            <p>{{ projects|length }} of {{ max_projects }} used. Each project is deleted automatically 48 hours after upload.</p>
+        </div>
+        {% if projects %}
+        <ul class="restore-projects">
+            {% for project in projects %}
+            <li class="restore-project{% if current and project.pk == current.pk %} is-current{% endif %}">
+                <a href="?project={{ project.pk }}" class="restore-project__link"{% if current and project.pk == current.pk %} aria-current="true"{% endif %}>
+                    <img src="{% url 'polls:restore_file' project.pk 'thumb' %}" alt="" loading="lazy" width="160" height="120">
+                    <span class="restore-project__name">{{ project.original_name }}</span>
+                    <span class="restore-project__meta">{{ project.created_at|date:"d.m H:i" }} &middot; {{ project.get_full_status_display }}</span>
+                </a>
+                <form method="post" action="{% url 'polls:restore_delete' project.pk %}" data-confirm="Delete project {{ project.original_name }} and all its files?">
+                    {% csrf_token %}
+                    <button class="icon-btn" type="submit" aria-label="Delete project {{ project.original_name }}" title="Delete">&times;</button>
+                </form>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <div class="empty-state">
+            <svg class="icon" aria-hidden="true"><use href="#i-brush"></use></svg>
+            <p><strong>No projects yet.</strong></p>
+            <p>Upload a photo above to start.</p>
+        </div>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}
+
+{% block Scripts %}
+<script src="{% static 'desk/photo-restore.js' %}?v=20270101" defer></script>
+{% endblock %}

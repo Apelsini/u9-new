@@ -113,3 +113,60 @@ class TorrentJob(models.Model):
 
     def __str__(self):
         return f'{self.name} ({self.get_status_display()})'
+
+
+class PhotoProject(models.Model):
+    """One uploaded photo and its restored versions, kept together in one folder.
+
+    The preview (web thumbnail) and the full-size result are two independent jobs. Each new
+    request bumps its ``*_request`` counter, so a worker that finishes an outdated request
+    never overwrites the newer one.
+    """
+    IDLE = 'idle'
+    QUEUED = 'queued'
+    RUNNING = 'running'
+    DONE = 'done'
+    FAILED = 'failed'
+    STATUS_CHOICES = [
+        (IDLE, 'Not started'),
+        (QUEUED, 'Queued'),
+        (RUNNING, 'Processing'),
+        (DONE, 'Done'),
+        (FAILED, 'Failed'),
+    ]
+
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='photo_projects')
+    work_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    original_name = models.CharField(max_length=255)
+    original_ext = models.CharField(max_length=8)
+    width = models.PositiveIntegerField(default=0)
+    height = models.PositiveIntegerField(default=0)
+    original_bytes = models.PositiveBigIntegerField(default=0)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    expires_at = models.DateTimeField(db_index=True)
+
+    preview_status = models.CharField(max_length=8, choices=STATUS_CHOICES, default=IDLE, db_index=True)
+    preview_settings = models.JSONField(default=dict, blank=True)
+    preview_request = models.PositiveIntegerField(default=0)
+    preview_progress = models.FloatField(default=0)
+    preview_error = models.CharField(max_length=500, blank=True)
+    preview_requested_at = models.DateTimeField(null=True, blank=True)
+    preview_finished_at = models.DateTimeField(null=True, blank=True)
+    preview_notes = models.CharField(max_length=500, blank=True)
+
+    full_status = models.CharField(max_length=8, choices=STATUS_CHOICES, default=IDLE, db_index=True)
+    full_settings = models.JSONField(default=dict, blank=True)
+    full_request = models.PositiveIntegerField(default=0)
+    full_progress = models.FloatField(default=0)
+    full_error = models.CharField(max_length=500, blank=True)
+    full_requested_at = models.DateTimeField(null=True, blank=True)
+    full_finished_at = models.DateTimeField(null=True, blank=True)
+    full_notes = models.CharField(max_length=500, blank=True)
+    full_width = models.PositiveIntegerField(default=0)
+    full_height = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.original_name} ({self.owner})'

@@ -47,6 +47,16 @@ if ! "$VIRTUALENV/bin/pip" install --no-input --disable-pip-version-check --time
 fi
 chmod +x "$DEPLOYPATH/torrent_worker.sh"
 
+step "Installing the Photo Restore engine (optional)"
+if "$VIRTUALENV/bin/pip" install --no-input --disable-pip-version-check --timeout 60 --retries 2 \
+  -r "$DEPLOYPATH/requirements-photo.txt"; then
+  "$VIRTUALENV/bin/python" "$DEPLOYPATH/manage.py" download_photo_models \
+    || printf 'Some photo models could not be downloaded; photo jobs stay queued.\n' >&2
+else
+  printf 'onnxruntime could not be installed; photo jobs stay queued.\n' >&2
+fi
+chmod +x "$DEPLOYPATH/photo_worker.sh"
+
 step "Applying database migrations"
 "$VIRTUALENV/bin/python" "$DEPLOYPATH/manage.py" migrate --noinput
 
@@ -61,5 +71,11 @@ pkill -f "manage.py run_torrent_worker" || true
 sleep 2
 nohup "$DEPLOYPATH/torrent_worker.sh" >/dev/null 2>&1 &
 printf 'Worker log: %s/tmp/torrent_worker.log\n' "$DEPLOYPATH"
+
+step "Restarting the Photo Restore worker"
+pkill -f "manage.py run_photo_worker" || true
+sleep 2
+nohup "$DEPLOYPATH/photo_worker.sh" >/dev/null 2>&1 &
+printf 'Worker log: %s/tmp/photo_worker.log\n' "$DEPLOYPATH"
 
 printf '\nDeployment finished.\n'

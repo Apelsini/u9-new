@@ -186,24 +186,27 @@ TOOLS = [
         "icon": "brush",
         "tone": "yellow",
         "size": "pad",
-        "status": "workshop",
-        "url_name": None,
+        "status": "live",
+        "url_name": "polls:restore",
         "anchor": "",
-        "views": [],
+        "views": [
+            "polls:restore", "polls:restore_upload", "polls:restore_status",
+            "polls:restore_run", "polls:restore_file", "polls:restore_delete",
+        ],
         "image": "desk/img/tool-brush.webp",
         "tilt": 0.6,
         "tape": 2,
         "tagline": "A brush for tired photographs.",
         "description": (
-            "Bring old scans back: black-and-white colourisation, denoise and "
-            "2x upscale in one pass."
+            "Bring old scans back: AI colorize, denoise and upscale, with a quick "
+            "preview before the full-size pass."
         ),
         "features": [
-            "Denoise and de-scratch scanned photos",
-            "Black-and-white to colour",
-            "2x and 4x upscale",
+            "Colorize black-and-white photos (DDColor)",
+            "Denoise scans, print dots and JPEG artefacts (SCUNet)",
+            "AI 2x and 4x upscale (Real-ESRGAN)",
         ],
-        "mock": "polls/tools/_mock_restore.html",
+        "mock": None,
     },
     {
         "slug": "calcbuilder",

@@ -2,7 +2,7 @@ from django.urls import path
 from . import views
 from . import media as polls_media
 from filestore import views as filestore_views
-from filestore import photo_views, torrent_views
+from filestore import photo_views, torrent_views, translator_views
 from filestore import media_views
 #limit class views
 from django.contrib.auth.decorators import login_required
@@ -12,6 +12,11 @@ app_name = 'polls'
 urlpatterns = [
     # File sharing (tool 03) and its u9.by/3/<hash> short links
     path('tools/fileshare/', view=filestore_views.fileshare, name='fileshare'),
+    path('tools/translator/', view=translator_views.translator_page, name='translator'),
+    path('tools/translator/text/', view=translator_views.translator_text, name='translator_text'),
+    path('tools/translator/upload/', view=translator_views.translator_upload, name='translator_upload'),
+    path('tools/translator/status/', view=translator_views.translator_status, name='translator_status'),
+    path('tools/translator/jobs/<int:pk>/delete/', view=translator_views.translator_delete, name='translator_delete'),
     path('tools/restore/', view=photo_views.restore_page, name='restore'),
     path('tools/restore/upload/', view=photo_views.restore_upload, name='restore_upload'),
     path('tools/restore/<int:pk>/status/', view=photo_views.restore_status, name='restore_status'),

@@ -170,3 +170,47 @@ class PhotoProject(models.Model):
 
     def __str__(self):
         return f'{self.original_name} ({self.owner})'
+
+
+class TranslationJob(models.Model):
+    """One uploaded document translated by the translator worker into the user's Fileshare."""
+
+    QUEUED = 'queued'
+    RUNNING = 'running'
+    DONE = 'done'
+    FAILED = 'failed'
+    STATUS_CHOICES = [
+        (QUEUED, 'Waiting'),
+        (RUNNING, 'Translating'),
+        (DONE, 'Done'),
+        (FAILED, 'Failed'),
+    ]
+    LANGUAGE_CHOICES = [('en', 'English'), ('ru', 'Russian')]
+
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='translation_jobs')
+    original_name = models.CharField(max_length=255)
+    target_lang = models.CharField(max_length=2, choices=LANGUAGE_CHOICES)
+    source_file = models.ForeignKey(
+        StoredFile, null=True, blank=True, on_delete=models.SET_NULL, related_name='translation_source_jobs',
+    )
+    result_file = models.ForeignKey(
+        StoredFile, null=True, blank=True, on_delete=models.SET_NULL, related_name='translation_result_jobs',
+    )
+    status = models.CharField(max_length=8, choices=STATUS_CHOICES, default=QUEUED, db_index=True)
+    progress = models.FloatField(default=0)
+    error = models.CharField(max_length=500, blank=True)
+    segments = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.original_name} -> {self.target_lang} ({self.owner})'
+
+    @property
+    def is_busy(self):
+        return self.status in (self.QUEUED, self.RUNNING)

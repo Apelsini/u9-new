@@ -29,7 +29,7 @@ rsync -a --delete \
   --exclude 'secrets.json' --exclude 'usrhash.py' --exclude 'iptocc_cache' \
   --exclude 'stderr.log' --exclude 'db.sqlite3' --exclude 'notify.txt' \
   --exclude 'cronlog.txt' --exclude 'locationsrobot.txt' --exclude 'tmp' \
-  --exclude 'file_storage' \
+  --exclude 'file_storage' --exclude 'photo_models' --exclude 'translator_models' \
   "$SOURCE" "$DEPLOYPATH"
 
 step "Updating public assets and directories"
@@ -57,6 +57,16 @@ else
 fi
 chmod +x "$DEPLOYPATH/photo_worker.sh"
 
+step "Installing the Translator engine (optional)"
+if "$VIRTUALENV/bin/pip" install --no-input --disable-pip-version-check --timeout 60 --retries 2 \
+  -r "$DEPLOYPATH/requirements-translator.txt"; then
+  "$VIRTUALENV/bin/python" "$DEPLOYPATH/manage.py" download_translator_models \
+    || printf 'The translation models could not be downloaded; documents stay queued.\n' >&2
+else
+  printf 'ctranslate2 could not be installed; documents stay queued.\n' >&2
+fi
+chmod +x "$DEPLOYPATH/translator_worker.sh"
+
 step "Applying database migrations"
 "$VIRTUALENV/bin/python" "$DEPLOYPATH/manage.py" migrate --noinput
 
@@ -77,5 +87,11 @@ pkill -f "manage.py run_photo_worker" || true
 sleep 2
 nohup "$DEPLOYPATH/photo_worker.sh" >/dev/null 2>&1 &
 printf 'Worker log: %s/tmp/photo_worker.log\n' "$DEPLOYPATH"
+
+step "Restarting the Translator worker"
+pkill -f "manage.py run_translator_worker" || true
+sleep 2
+nohup "$DEPLOYPATH/translator_worker.sh" >/dev/null 2>&1 &
+printf 'Worker log: %s/tmp/translator_worker.log\n' "$DEPLOYPATH"
 
 printf '\nDeployment finished.\n'

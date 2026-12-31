@@ -92,11 +92,13 @@ MODELS = {
 }
 
 COLORIZE_SIZE = 256
-COLOR_SCALE = 0.6
+# The 256 px DDColor export predicts muted chroma (median ~9), so it must not be damped further;
+# only the rare >50 outliers are clipped and near-zero noise faded out.
+COLOR_SCALE = 1.1
 DENOISE_TILE = 96
 DENOISE_OVERLAP = 16
-COLOR_MAX_CHROMA = 35.0
-COLOR_FAINT = 12.0
+COLOR_MAX_CHROMA = 50.0
+COLOR_FAINT = 2.0
 
 
 class EngineUnavailable(RuntimeError):

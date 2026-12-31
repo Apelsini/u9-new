@@ -197,6 +197,14 @@ FILESHARE_TTL_HOURS = int(os.environ.get('FILESHARE_TTL_HOURS', '48'))
 FILESHARE_MAX_UPLOAD_BYTES = int(os.environ.get('FILESHARE_MAX_UPLOAD_MB', '200')) * 1024 * 1024
 PUBLIC_SITE_URL = os.environ.get('PUBLIC_SITE_URL', 'https://u9.by').rstrip('/')
 
+# Translator (English <-> Russian, offline Argos Translate models run by one worker process).
+TRANSLATOR_MODEL_DIR = Path(os.environ.get('TRANSLATOR_MODEL_DIR', str(BASE_DIR / 'translator_models')))
+TRANSLATOR_MAX_UPLOAD_MB = int(os.environ.get('TRANSLATOR_MAX_UPLOAD_MB', '20'))
+TRANSLATOR_MAX_CHARS = int(os.environ.get('TRANSLATOR_MAX_CHARS', '400000'))
+TRANSLATOR_MAX_ACTIVE_JOBS = int(os.environ.get('TRANSLATOR_MAX_ACTIVE_JOBS', '3'))
+# Development only: translate live text inside the web process instead of asking the worker.
+TRANSLATOR_INPROCESS = _env_flag('TRANSLATOR_INPROCESS', False)
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/3.2/ref/settings/#default-auto-field
 

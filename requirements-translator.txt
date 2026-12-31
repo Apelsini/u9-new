@@ -1,0 +1,6 @@
+# Optional Translator engine (offline EN <-> RU on the CPU). Kept separate from requirements.txt so a
+# failed install never blocks a deployment. Models are downloaded with `manage.py download_translator_models`.
+ctranslate2>=4.5,<5
+sentencepiece>=0.2,<0.3
+lxml>=5.2
+PyMuPDF>=1.25

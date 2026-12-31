@@ -19,8 +19,14 @@ export PYTHONUNBUFFERED=1
 # glibc otherwise keeps a memory arena per thread, which counts against the 1.5 GB hosting limit.
 export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
 
-flock -n -E "$BUSY" "$LOCKFILE" \
-  "$VIRTUALENV/bin/python" -u manage.py run_photo_worker --poll-seconds 2 >>"$LOGFILE" 2>&1
+# Lock through a file descriptor: older flock builds (util-linux < 2.25) have no -E option and
+# would exit 1 before the worker starts. A held lock means a worker is already running.
+exec 9>>"$LOCKFILE"
+if ! flock -n 9; then
+  exit 0
+fi
+
+"$VIRTUALENV/bin/python" -u manage.py run_photo_worker --poll-seconds 2 >>"$LOGFILE" 2>&1 9>&-
 status=$?
 
 if [ "$status" -ne "$BUSY" ]; then

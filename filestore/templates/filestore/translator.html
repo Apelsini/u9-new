@@ -1,0 +1,135 @@
+{% extends 'polls/base.html' %}
+{% load static %}
+{% block Title %}Translator — U9{% endblock %}
+{% block Description %}Translate English and Russian text as you type, and translate Word, Excel, PowerPoint and PDF documents while keeping their layout.{% endblock %}
+
+{% block Body %}
+<section class="page-hero" style="--hero-img: url('{% static 'desk/img/tool-stapler.webp' %}');">
+    <div class="wrap page-hero__inner">
+        <span class="page-hero__icon" aria-hidden="true"><svg class="icon"><use href="#i-stapler"></use></svg></span>
+        <div>
+            <p class="kicker">Tool 08 &middot; Languages</p>
+            <h1>Translator</h1>
+            <p class="page-hero__lead">English and Russian, both ways. Type or paste text and the translation follows you word by word. Upload a document and get the same file back, translated in place with its formatting kept. Everything runs on the U9 server.</p>
+            <div class="page-hero__actions">
+                <span class="status-tag status-tag--live">Customers only &middot; EN &harr; RU</span>
+                <a class="btn" href="{% url 'polls:index' %}">
+                    <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg>
+                    Back to the desk
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+
+{% if not engine_ready or not worker_up %}
+<section class="paper-section paper-section--tight">
+    <div class="wrap">
+        <div class="note torrent-notice" role="status">
+            {% if not engine_ready %}The translation models are not installed on this server yet. Documents can be queued; they run once the administrator finishes the setup.{% else %}The translator worker is not running right now. Live text translation will answer once it starts, and queued documents wait for it.{% endif %}
+        </div>
+    </div>
+</section>
+{% endif %}
+
+<section class="paper-section paper-section--dots" aria-label="Translator" id="translator-app"
+         data-text-url="{% url 'polls:translator_text' %}"
+         data-upload-url="{% url 'polls:translator_upload' %}"
+         data-status-url="{% url 'polls:translator_status' %}"
+         data-delete-url="{% url 'polls:translator_delete' 0 %}"
+         data-fileshare-url="{% url 'polls:fileshare' %}"
+         data-max-upload="{{ max_upload_mb }}">
+    {% csrf_token %}
+    <div class="wrap">
+        <div class="tr-tabs" role="tablist" aria-label="Translation mode">
+            <button class="tr-tab" type="button" role="tab" id="tr-tab-text" aria-controls="tr-panel-text"
+                    aria-selected="{% if active_tab == 'text' %}true{% else %}false{% endif %}"
+                    {% if active_tab != 'text' %}tabindex="-1"{% endif %}>Text</button>
+            <button class="tr-tab" type="button" role="tab" id="tr-tab-documents" aria-controls="tr-panel-documents"
+                    aria-selected="{% if active_tab == 'documents' %}true{% else %}false{% endif %}"
+                    {% if active_tab != 'documents' %}tabindex="-1"{% endif %}>Documents</button>
+        </div>
+
+        <div class="panel tr-panel" role="tabpanel" id="tr-panel-text" aria-labelledby="tr-tab-text"{% if active_tab != 'text' %} hidden{% endif %}>
+            <div class="tr-bar">
+                <p class="tr-direction" aria-live="polite">
+                    <span class="chip chip--blue" id="tr-source-label">Auto-detect</span>
+                    <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+                    <span class="chip chip--yellow" id="tr-target-label">&mdash;</span>
+                </p>
+                <label class="tr-select">
+                    <span>Translate into</span>
+                    <select id="tr-text-target">
+                        <option value="auto" selected>The other language</option>
+                        <option value="en">English</option>
+                        <option value="ru">Russian</option>
+                    </select>
+                </label>
+            </div>
+            <div class="tr-cols">
+                <div class="tr-col">
+                    <label class="tr-col__label" for="tr-input">Your text</label>
+                    <textarea class="tr-box" id="tr-input" maxlength="{{ max_text_chars }}" spellcheck="true"
+                              placeholder="Start typing or paste text in English or Russian"></textarea>
+                    <p class="hint tr-count"><span id="tr-count">0</span> / {{ max_text_chars }} characters</p>
+                </div>
+                <div class="tr-col">
+                    <div class="tr-col__head">
+                        <label class="tr-col__label" for="tr-output">Translation</label>
+                        <button class="btn btn--sm btn--ghost" type="button" id="tr-copy" disabled>Copy</button>
+                    </div>
+                    <textarea class="tr-box tr-box--out" id="tr-output" readonly aria-live="polite"
+                              placeholder="The translation appears here"></textarea>
+                    <p class="hint tr-state" id="tr-state" role="status"></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="tr-panel" role="tabpanel" id="tr-panel-documents" aria-labelledby="tr-tab-documents"{% if active_tab != 'documents' %} hidden{% endif %}>
+            <form class="panel torrent-upload" id="tr-upload" method="post" action="{% url 'polls:translator_upload' %}" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="dropzone" id="tr-dropzone">
+                    <input class="sr-only" id="tr-file" type="file" name="document" required
+                           accept=".docx,.xlsx,.pptx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation">
+                    <label class="dropzone__pick" for="tr-file">
+                        <span class="dropzone__icon" aria-hidden="true">
+                            <svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg>
+                        </span>
+                        <span class="dropzone__copy">
+                            <strong>Drag &amp; drop a document here</strong>
+                            <span>Word, Excel, PowerPoint or PDF &middot; up to {{ max_upload_mb }} MB</span>
+                        </span>
+                    </label>
+                    <p class="dropzone__picked" id="tr-picked" aria-live="polite">No file chosen yet.</p>
+                </div>
+                <fieldset class="tr-langs">
+                    <legend>Translate into</legend>
+                    <label class="tr-radio"><input type="radio" name="target" value="ru" checked> Russian</label>
+                    <label class="tr-radio"><input type="radio" name="target" value="en"> English</label>
+                </fieldset>
+                <div class="tr-upload__actions">
+                    <button class="btn btn--red" type="submit" id="tr-submit">
+                        <svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg>
+                        Upload &amp; translate
+                    </button>
+                    <p class="hint" id="tr-upload-state" role="status">The translated file appears in Fileshare with a short link. It is deleted after 48 hours unless you switch auto-delete off there.</p>
+                </div>
+            </form>
+
+            <div class="panel tr-jobs">
+                <div class="tr-col__head">
+                    <h2 class="tr-jobs__title">Your documents</h2>
+                    <a class="btn btn--sm btn--ghost" href="{% url 'polls:fileshare' %}">Open Fileshare</a>
+                </div>
+                <p class="hint" id="tr-jobs-empty"{% if jobs_json %} hidden{% endif %}>No documents yet. Up to {{ max_active_jobs }} can wait in the queue at a time.</p>
+                <ul class="tr-job-list" id="tr-jobs"></ul>
+            </div>
+        </div>
+    </div>
+</section>
+{{ jobs_json|json_script:"tr-jobs-data" }}
+{% endblock %}
+
+{% block Scripts %}
+<script src="{% static 'desk/translator.js' %}?v=20270101" defer></script>
+{% endblock %}

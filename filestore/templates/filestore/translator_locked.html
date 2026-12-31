@@ -1,0 +1,20 @@
+{% extends 'polls/base.html' %}
+{% load static %}
+{% block Title %}Translator — customers only — U9{% endblock %}
+{% block Description %}The U9 Translator is available to customers.{% endblock %}
+{% block Body %}
+<section class="page-hero" style="--hero-img: url('{% static 'desk/img/tool-stapler.webp' %}');">
+    <div class="wrap page-hero__inner">
+        <span class="page-hero__icon" aria-hidden="true"><svg class="icon"><use href="#i-stapler"></use></svg></span>
+        <div>
+            <p class="kicker">Tool 08 &middot; Languages</p>
+            <h1>Customers only</h1>
+            <p class="page-hero__lead">Translator is part of U9 Customer status. This account does not have access to it.</p>
+            <div class="page-hero__actions">
+                {% if user_profile_url %}<a class="btn btn--red" href="{{ user_profile_url }}">Open my profile</a>{% endif %}
+                <a class="btn" href="{% url 'polls:index' %}">Back to the desk</a>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

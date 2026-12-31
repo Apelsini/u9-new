@@ -1,0 +1,4 @@
+# Optional torrent engine. Prebuilt manylinux wheels exist for CPython 3.8 - 3.13 on x86_64,
+# so no system libtorrent-rasterbar package is needed. Kept separate from requirements.txt so a
+# failed install never blocks the rest of a deployment.
+libtorrent==2.1.3

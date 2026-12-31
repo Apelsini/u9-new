@@ -139,30 +139,28 @@ pip install -r requirements.txt
 
 ### 2.4.1 Install the torrent engine and keep its worker running
 
-The torrent client uses libtorrent-rasterbar through its **Python binding** (`import libtorrent`).
-The C++ runtime library alone is not sufficient, and `python-libtorrent` is not a supported
-PyPI dependency here. Do not add it to `requirements.txt` or attempt a `pip install` from PyPI.
-
-Ask the host administrator to install libtorrent-rasterbar **and the Python binding built for the
-same CPython ABI as the cPanel application** (this guide uses Python 3.12). A distro package may be
-named `python3-libtorrent`; package names and Python versions vary by host. The binding must be
-importable from the cPanel virtualenv. Test it using the app's interpreter:
+The torrent client uses the libtorrent **Python binding** (`import libtorrent`). PyPI ships a
+self-contained manylinux wheel (`libtorrent==2.1.3`) for Python 3.12, listed in
+`requirements-torrent.txt`. `deploy.sh` installs it into the virtualenv as an optional step.
+To install it by hand and check it:
 
 ```bash
+/home/uby/virtualenv/website4/3.12/bin/pip install -r /home/uby/website4/requirements-torrent.txt
 /home/uby/virtualenv/website4/3.12/bin/python -c "import libtorrent as lt; print(lt.__version__)"
 ```
 
-Run one persistent worker through a host-supported process supervisor that starts it again after
-reboot or exit. It must use the same virtualenv, database settings, and private `FILE_STORAGE_ROOT`
-as Passenger:
+Downloads only happen in the separate worker process. Passenger never downloads, so queued jobs
+stay "В очереди" until the worker runs. `torrent_worker.sh` starts the worker unless one is already
+running, and `deploy.sh` restarts it after each deploy. To bring it back after a reboot or crash,
+add this cPanel cron job (every minute):
 
 ```bash
-cd /home/uby/website4
-/home/uby/virtualenv/website4/3.12/bin/python manage.py run_torrent_worker --poll-seconds 2
+* * * * * /home/uby/website4/torrent_worker.sh
 ```
 
-The worker holds a PostgreSQL advisory lock for its lifetime; a second instance exits instead of
-starting parallel downloads. Do not schedule multiple copies as cron jobs. The hosting plan must
+The script uses `flock`, so extra cron runs exit at once. The worker also holds a PostgreSQL
+advisory lock, so two copies can never download in parallel. Its log is
+`/home/uby/website4/tmp/torrent_worker.log`. The hosting plan must
 allow a long-running background process and outbound tracker/peer traffic; if cPanel or the host
 prohibits persistent workers, the queue cannot download on that plan. Keep outbound firewall rules
 in place, including restrictions against private and link-local destinations. The worker listens

@@ -40,6 +40,13 @@ step "Installing dependencies"
 "$VIRTUALENV/bin/pip" install --no-input --disable-pip-version-check --timeout 30 --retries 2 \
   -r "$DEPLOYPATH/requirements.txt"
 
+step "Installing the torrent engine (optional)"
+if ! "$VIRTUALENV/bin/pip" install --no-input --disable-pip-version-check --timeout 30 --retries 2 \
+  -r "$DEPLOYPATH/requirements-torrent.txt"; then
+  printf 'libtorrent could not be installed; torrent downloads stay queued.\n' >&2
+fi
+chmod +x "$DEPLOYPATH/torrent_worker.sh"
+
 step "Applying database migrations"
 "$VIRTUALENV/bin/python" "$DEPLOYPATH/manage.py" migrate --noinput
 
@@ -48,5 +55,11 @@ step "Collecting static files"
 
 step "Restarting Passenger"
 touch "$DEPLOYPATH/tmp/restart.txt"
+
+step "Restarting the torrent worker"
+pkill -f "manage.py run_torrent_worker" || true
+sleep 2
+nohup "$DEPLOYPATH/torrent_worker.sh" >/dev/null 2>&1 &
+printf 'Worker log: %s/tmp/torrent_worker.log\n' "$DEPLOYPATH"
 
 printf '\nDeployment finished.\n'

@@ -19,6 +19,7 @@ from .torrent_services import (
 
 logger = logging.getLogger(__name__)
 POSTGRES_LOCK_ID = 917_440_281
+IP_FILTER_BLOCKED = 1
 PRIVATE_IP_RANGES = [
     ('0.0.0.0', '0.255.255.255'),
     ('10.0.0.0', '10.255.255.255'),
@@ -75,11 +76,9 @@ def _session(libtorrent):
     })
     ip_filter = libtorrent.ip_filter()
     for first, last in PRIVATE_IP_RANGES:
-        ip_filter.add_rule(
-            libtorrent.address(first),
-            libtorrent.address(last),
-            libtorrent.ip_filter.blocked,
-        )
+        # The Python binding takes address strings and exposes no named constant for the
+        # "blocked" flag; libtorrent defines ip_filter::blocked as 1.
+        ip_filter.add_rule(first, last, IP_FILTER_BLOCKED)
     session.set_ip_filter(ip_filter)
     return session
 

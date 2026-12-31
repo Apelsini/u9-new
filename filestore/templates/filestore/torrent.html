@@ -10,7 +10,7 @@
         <div>
             <p class="kicker">Tool 05 &middot; Downloads</p>
             <h1>Torrent Client</h1>
-            <p class="page-hero__lead">Your .torrent files download on the server one at a time. When a download is ready, play its audio/video files in the browser or transfer the ZIP archive to your device. A completed transfer removes the queue entry and server files.</p>
+            <p class="page-hero__lead">Your .torrent files download on the server one at a time. When a download is ready, its files appear on the card: save each one to your device or play audio and video right in the browser. Files stay on the server for 48 hours.</p>
             <div class="page-hero__actions">
                 <span class="status-tag status-tag--live">Customers only &middot; Sequential worker</span>
                 <a class="btn" href="{% url 'polls:index' %}">
@@ -69,7 +69,7 @@
                 <p class="kicker">Your downloads</p>
                 <h2 id="torrent-queue-title">Queue &amp; transfers</h2>
             </div>
-            <p>Completed archives also appear in <a href="{% url 'polls:fileshare' %}">File Sharing</a> and expire after {{ queue_download_hours }} hours.</p>
+            <p>Download finished files one by one or play media in the browser. Files are removed from the server after {{ queue_download_hours }} hours.</p>
         </div>
 
         {% if jobs %}
@@ -95,22 +95,26 @@
                     <label for="download-progress-{{ job.pk }}">Server download <span data-download-percent>{{ job.download_progress|floatformat:1 }}%</span></label>
                     <progress id="download-progress-{{ job.pk }}" max="100" value="{{ job.download_progress }}" data-download-progress aria-label="Server download progress"></progress>
                 </div>
-                <div class="torrent-job__progress" data-transfer-section{% if job.status != 'transferring' %} hidden{% endif %}>
-                    <label for="transfer-progress-{{ job.pk }}">Transfer to this device <span data-transfer-percent>{{ job.transfer_progress|floatformat:1 }}%</span></label>
-                    <progress id="transfer-progress-{{ job.pk }}" max="100" value="{{ job.transfer_progress }}" data-transfer-progress aria-label="Transfer to this device progress"></progress>
+                <div class="torrent-files" data-files-section{% if not job.files %} hidden{% endif %}>
+                    <h4 class="torrent-files__title">Downloaded files <span data-files-count>{{ job.files|length }}</span></h4>
+                    <ul class="torrent-files__list" data-files-list>
+                        {% for file in job.files %}
+                        <li class="torrent-file">
+                            <div class="torrent-file__info">
+                                <span class="torrent-file__name" title="{{ file.path }}">{{ file.path }}</span>
+                                <span class="torrent-file__size">{{ file.size|filesizeformat }}</span>
+                            </div>
+                            <div class="torrent-file__actions">
+                                {% if file.play_url %}<a class="btn btn--sm btn--ghost" href="{{ file.play_url }}" target="_blank" rel="noopener" aria-label="Open {{ file.name }} in the player">{% if file.media_kind == 'audio' %}Listen{% else %}Watch{% endif %}</a>{% endif %}
+                                <a class="btn btn--sm btn--red" href="{{ file.download_url }}" download aria-label="Download {{ file.name }}"><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>Download</a>
+                            </div>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    <p class="hint" data-files-expiry>{% if job.expires_at %}Files are kept on the server until {{ job.expires_at|date:"d.m.Y H:i" }}.{% endif %}</p>
                 </div>
 
                 <div class="torrent-job__actions">
-                    <div class="torrent-job__media" data-media-list{% if not job.media_files %} hidden{% endif %} aria-label="Playable files">
-                        {% for media in job.media_files %}<a class="btn btn--sm btn--ghost" href="{{ media.url }}" target="_blank" rel="noopener">Play {{ media.name }}</a>{% endfor %}
-                    </div>
-                    <form method="post" action="{% url 'polls:torrent_download' job.pk %}" data-download-form{% if job.status != 'ready' %} hidden{% endif %}>
-                        {% csrf_token %}
-                        <button class="btn btn--red" type="submit">
-                            <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
-                            Transfer ZIP to my device
-                        </button>
-                    </form>
                     <form method="post" action="{% url 'polls:torrent_toggle' job.pk %}" data-toggle-form{% if job.status != 'queued' and job.status != 'paused' and job.status != 'downloading' %} hidden{% endif %}>
                         {% csrf_token %}
                         <button class="btn btn--ghost" type="submit" data-toggle-label>{% if job.status == 'paused' %}Resume{% else %}Pause{% endif %}</button>
@@ -122,7 +126,7 @@
                     <form method="post" action="{% url 'polls:torrent_retry' job.pk %}" data-retry-form{% if job.status != 'failed' %} hidden{% endif %}>
                         {% csrf_token %}<button class="btn btn--ghost" type="submit">Retry</button>
                     </form>
-                    <form method="post" action="{% url 'polls:torrent_delete' job.pk %}" data-delete-form{% if job.status == 'transferring' or job.status == 'deleting' %} hidden{% endif %} data-confirm="Remove this torrent and its server files?">
+                    <form method="post" action="{% url 'polls:torrent_delete' job.pk %}" data-delete-form{% if job.status == 'deleting' %} hidden{% endif %} data-confirm="Remove this torrent and its server files?">
                         {% csrf_token %}<button class="btn btn--ghost" type="submit">{% if job.status == 'ready' %}Delete downloaded files{% else %}Remove{% endif %}</button>
                     </form>
                 </div>
@@ -146,8 +150,8 @@
             <ul>
                 <li>Only download and share material you are authorized to access; follow copyright rules and the tracker’s terms.</li>
                 <li>Downloads are serialized across all customers on this server. You can reorder, pause, resume, retry, or remove your own jobs.</li>
-                <li>Completed content is packaged as a ZIP to preserve multi-file folders. Browser settings choose where it is saved on your device.</li>
-                <li>The archive is private to your account and is removed after 48 hours. A completed transfer immediately removes the queue entry, archive, source torrent, and server download data.</li>
+                <li>Every downloaded file is listed on its card and can be saved separately. Audio and video files also open in the browser player.</li>
+                <li>Files are private to your account and are removed from the server 48 hours after the download finishes, or when you remove the job.</li>
             </ul>
         </div>
     </div>
@@ -155,5 +159,5 @@
 {% endblock %}
 
 {% block Scripts %}
-<script src="{% static 'desk/torrent.js' %}?v=20261231" defer></script>
+<script src="{% static 'desk/torrent.js' %}?v=20270101" defer></script>
 {% endblock %}

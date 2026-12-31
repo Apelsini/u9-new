@@ -6,23 +6,22 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db import DatabaseError, transaction
-from django.http import JsonResponse, StreamingHttpResponse
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
-from django.utils import timezone
-from django.utils.http import content_disposition_header
-from django.utils.text import get_valid_filename
 from django.views.decorators.http import require_GET, require_POST
 
 from . import services
-from .media_views import torrent_media_files
+from .media_views import torrent_file_entries
 from .models import TorrentJob
 from .torrent_services import (
+    DELIVERY_TTL,
     MAX_PENDING_PER_USER,
     MAX_TORRENT_BYTES,
     TORRENT_SOURCE_NAMESPACE,
     delete_torrent_job,
     queue_position_for,
+    release_legacy_archive,
     reorder_queue,
 )
 
@@ -49,9 +48,9 @@ def _status_text(job):
     if job.status == TorrentJob.DOWNLOADING:
         return f'Скачивается на сервере — {job.download_progress:.1f}%'
     if job.status == TorrentJob.READY:
-        return 'Скачано на сервер — ожидает передачи на устройство'
+        return 'Скачано на сервер — файлы можно скачать по одному'
     if job.status == TorrentJob.TRANSFERRING:
-        return f'Передача на устройство — {job.transfer_progress:.1f}%'
+        return 'Подготовка файлов'
     if job.status == TorrentJob.FAILED:
         return 'Ошибка загрузки'
     if job.status == TorrentJob.DELETING:
@@ -83,7 +82,8 @@ def _job_json(job):
     return {
         'id': job.pk,
         'timing': _job_timing(job),
-        'media_files': torrent_media_files(job),
+        'files': torrent_file_entries(job),
+        'expires_at': job.expires_at.isoformat() if job.expires_at else None,
         'status': job.status,
         'status_text': _status_text(job),
         'download_progress': job.download_progress,
@@ -94,8 +94,7 @@ def _job_json(job):
         'can_resume': job.status == TorrentJob.PAUSED,
         'can_move': job.status in (TorrentJob.QUEUED, TorrentJob.PAUSED),
         'can_retry': job.status == TorrentJob.FAILED,
-        'can_download': job.status == TorrentJob.READY,
-        'can_delete': job.status not in (TorrentJob.TRANSFERRING, TorrentJob.DELETING),
+        'can_delete': job.status != TorrentJob.DELETING,
     }
 
 
@@ -110,10 +109,10 @@ def torrent_page(request):
     except Exception:
         engine_ready = False
 
-    jobs = list(_jobs_for(request.user))
+    jobs = [release_legacy_archive(job) for job in _jobs_for(request.user)]
     for job in jobs:
         job.status_text = _status_text(job)
-        job.media_files = torrent_media_files(job)
+        job.files = torrent_file_entries(job)
     pending_count = sum(job.status in (
         TorrentJob.QUEUED, TorrentJob.PAUSED, TorrentJob.DOWNLOADING,
     ) for job in jobs)
@@ -125,7 +124,7 @@ def torrent_page(request):
         'engine_ready': engine_ready,
         'status_url': reverse('polls:torrent_status'),
         'upload_url': reverse('polls:torrent_upload'),
-        'queue_download_hours': 48,
+        'queue_download_hours': int(DELIVERY_TTL.total_seconds() // 3600),
     })
 
 
@@ -189,7 +188,8 @@ def torrent_upload(request):
 def torrent_status(request):
     if not is_customer(request.user):
         return JsonResponse({'error': 'customers_only'}, status=403)
-    return JsonResponse({'jobs': [_job_json(job) for job in _jobs_for(request.user)]})
+    jobs = [release_legacy_archive(job) for job in _jobs_for(request.user)]
+    return JsonResponse({'jobs': [_job_json(job) for job in jobs]})
 
 
 @login_required(login_url=reverse_lazy('auth:login'))
@@ -248,9 +248,7 @@ def torrent_delete(request, pk):
     if not is_customer(request.user):
         return _locked(request)
     job = get_object_or_404(TorrentJob, pk=pk, owner=request.user)
-    if job.status == TorrentJob.TRANSFERRING:
-        messages.error(request, 'Дождитесь завершения передачи, прежде чем удалять этот торрент.')
-    elif job.status == TorrentJob.DOWNLOADING or (job.status == TorrentJob.PAUSED and job.started_at):
+    if job.status == TorrentJob.DOWNLOADING or (job.status == TorrentJob.PAUSED and job.started_at):
         job.status = TorrentJob.DELETING
         job.save(update_fields=['status', 'updated_at'])
         messages.success(request, f'«{job.name}» удалится после остановки загрузчика.')
@@ -259,77 +257,3 @@ def torrent_delete(request, pk):
         delete_torrent_job(job)
         messages.success(request, f'«{name}» и связанные файлы удалены.')
     return redirect('polls:torrent')
-
-
-@login_required(login_url=reverse_lazy('auth:login'))
-@require_POST
-def torrent_download(request, pk):
-    if not is_customer(request.user):
-        return _locked(request)
-    job = get_object_or_404(
-        TorrentJob.objects.select_related('delivery_file'),
-        pk=pk,
-        owner=request.user,
-    )
-    if job.status not in (TorrentJob.READY, TorrentJob.TRANSFERRING) or not job.delivery_file_id:
-        messages.error(request, 'Архив пока не готов для передачи.')
-        return redirect('polls:torrent')
-    stored = job.delivery_file
-    if stored.is_expired():
-        delete_torrent_job(job)
-        messages.error(request, 'Срок хранения архива истек; задание и файлы удалены.')
-        return redirect('polls:torrent')
-    if job.status == TorrentJob.TRANSFERRING and (timezone.now() - job.updated_at).total_seconds() < 900:
-        return JsonResponse({'error': 'transfer_in_progress'}, status=409)
-    try:
-        archive_path = services.stored_file_path(stored)
-    except ValueError:
-        return JsonResponse({'error': 'file_unavailable'}, status=404)
-    if not archive_path.is_file():
-        return JsonResponse({'error': 'file_unavailable'}, status=404)
-
-    size = archive_path.stat().st_size
-    TorrentJob.objects.filter(pk=job.pk, owner=request.user).update(
-        status=TorrentJob.TRANSFERRING,
-        transfer_progress=0,
-        updated_at=timezone.now(),
-    )
-
-    def transfer_chunks():
-        sent = 0
-        last_update = 0
-        completed = False
-        try:
-            with archive_path.open('rb') as handle:
-                while True:
-                    chunk = handle.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    sent += len(chunk)
-                    yield chunk
-                    if sent - last_update >= max(1, size // 50) or sent >= size:
-                        last_update = sent
-                        TorrentJob.objects.filter(pk=job.pk, status=TorrentJob.TRANSFERRING).update(
-                            transfer_progress=min(100, sent * 100 / max(1, size)),
-                            updated_at=timezone.now(),
-                        )
-            completed = sent == size
-        finally:
-            current = TorrentJob.objects.filter(pk=job.pk).first()
-            if current is not None:
-                if completed:
-                    delete_torrent_job(current)
-                else:
-                    TorrentJob.objects.filter(pk=job.pk, status=TorrentJob.TRANSFERRING).update(
-                        status=TorrentJob.READY,
-                        transfer_progress=0,
-                        updated_at=timezone.now(),
-                    )
-
-    response = StreamingHttpResponse(transfer_chunks(), content_type='application/zip')
-    archive_name = get_valid_filename(job.name)[:100] or 'torrent-download'
-    response['Content-Disposition'] = content_disposition_header(True, f'{archive_name}.zip')
-    response['Content-Length'] = str(size)
-    response['Cache-Control'] = 'private, no-store'
-    response['X-Content-Type-Options'] = 'nosniff'
-    return response

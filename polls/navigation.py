@@ -160,7 +160,8 @@ TOOLS = [
         "views": [
             "polls:torrent", "polls:torrent_upload", "polls:torrent_status",
             "polls:torrent_toggle", "polls:torrent_move", "polls:torrent_retry",
-            "polls:torrent_delete", "polls:torrent_download",
+            "polls:torrent_delete", "polls:torrent_file",
+            "polls:torrent_media_play", "polls:torrent_media_stream", "polls:torrent_media_convert",
         ],
         "image": "desk/img/tool-paperclip.webp",
         "tilt": -0.9,
@@ -168,7 +169,7 @@ TOOLS = [
         "tagline": "A private, one-at-a-time download queue.",
         "description": (
             "Queue .torrent files for sequential server-side downloads, then play "
-            "individual audio/video files or transfer the completed archive."
+            "audio/video in the browser or download each file individually."
         ),
         "features": [
             "One active download globally; reorder your own queue",

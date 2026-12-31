@@ -1,7 +1,5 @@
-import io
 import shutil
 import tempfile
-import zipfile
 from datetime import timedelta
 
 from django.contrib.auth.models import User
@@ -355,63 +353,73 @@ class TorrentQueueTests(FileStoreTestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response['Location'], reverse('polls:torrent'))
 
-    def test_completed_transfer_cleans_queue_and_server_files(self):
+    def write_job_files(self, job, files):
+        from .torrent_services import job_directory
+
+        directory = job_directory(job)
+        for relative, content in files.items():
+            target = directory / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+        return directory
+
+    def test_ready_job_lists_files_and_downloads_each_separately(self):
         from .models import TorrentJob
 
         job = self.create_job('bundle', status=TorrentJob.READY)
-        delivery = services.save_upload(
-            self.customer,
-            SimpleUploadedFile('bundle.zip', b'archive bytes'),
-            namespace='torrent_delivery',
-        )
-        services.create_share_link(delivery)
-        job.delivery_file = delivery
-        job.save(update_fields=['delivery_file'])
-        source_path = services.stored_file_path(job.source_file)
-        delivery_path = services.stored_file_path(delivery)
+        directory = self.write_job_files(job, {
+            'docs/readme.txt': b'hello',
+            'music/song.mp3': b'mp3-bytes',
+            '.hidden.parts': b'partial',
+        })
 
-        get_response = self.client.get(reverse('polls:torrent_download', args=[job.pk]))
-        self.assertEqual(get_response.status_code, 405)
-        response = self.client.post(reverse('polls:torrent_download', args=[job.pk]))
+        status = self.client.get(reverse('polls:torrent_status')).json()
+        entry = next(item for item in status['jobs'] if item['id'] == job.pk)
+        paths = [item['path'] for item in entry['files']]
+        self.assertEqual(paths, ['docs/readme.txt', 'music/song.mp3'])
+        self.assertIsNone(next(f for f in entry['files'] if f['path'] == 'docs/readme.txt')['play_url'])
+        self.assertTrue(next(f for f in entry['files'] if f['path'] == 'music/song.mp3')['play_url'])
+
+        url = reverse('polls:torrent_file', args=[job.pk])
+        response = self.client.get(url, {'path': 'music/song.mp3'})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(b''.join(response.streaming_content), b'archive bytes')
+        self.assertIn('attachment', response['Content-Disposition'])
+        self.assertEqual(b''.join(response.streaming_content), b'mp3-bytes')
+        self.assertTrue(TorrentJob.objects.filter(pk=job.pk).exists())
+
+        self.assertEqual(self.client.get(url, {'path': '../../etc/passwd'}).status_code, 404)
+        self.assertEqual(self.client.get(url, {'path': '/etc/passwd'}).status_code, 404)
+        self.client.force_login(self.customer2)
+        self.assertEqual(self.client.get(url, {'path': 'music/song.mp3'}).status_code, 404)
+
+        self.client.force_login(self.customer)
+        self.client.post(reverse('polls:torrent_delete', args=[job.pk]))
         self.assertFalse(TorrentJob.objects.filter(pk=job.pk).exists())
-        self.assertFalse(StoredFile.objects.filter(pk__in=[job.source_file_id, delivery.pk]).exists())
-        self.assertFalse(source_path.exists())
-        self.assertFalse(delivery_path.exists())
+        self.assertFalse(directory.exists())
 
+    def test_expired_ready_jobs_are_purged(self):
+        from .models import TorrentJob
+        from .torrent_services import purge_expired_jobs
 
-class TorrentMediaTests(FileStoreTestCase):
-    def test_ready_torrent_media_streams_privately_and_remove_deletes_it(self):
+        job = self.create_job('old', status=TorrentJob.READY)
+        directory = self.write_job_files(job, {'a.bin': b'x'})
+        TorrentJob.objects.filter(pk=job.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
+        self.assertEqual(purge_expired_jobs(), 1)
+        self.assertFalse(TorrentJob.objects.filter(pk=job.pk).exists())
+        self.assertFalse(directory.exists())
+
+    def test_ready_torrent_media_streams_privately(self):
         from .models import TorrentJob
 
-        source = services.save_upload(
-            self.customer,
-            SimpleUploadedFile('movie.torrent', b'torrent metadata'),
-            namespace='torrent_source',
-        )
-        archive_bytes = io.BytesIO()
-        with zipfile.ZipFile(archive_bytes, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr('media/trailer.mp4', b'video-content')
-        delivery = services.save_upload(
-            self.customer,
-            SimpleUploadedFile('movie.zip', archive_bytes.getvalue(), content_type='application/zip'),
-            namespace='torrent_delivery',
-        )
-        job = TorrentJob.objects.create(
-            owner=self.customer,
-            source_file=source,
-            delivery_file=delivery,
-            name='movie',
-            status=TorrentJob.READY,
-        )
+        job = self.create_job('movie', status=TorrentJob.READY)
+        self.write_job_files(job, {'media/trailer.mp4': b'video-content'})
 
-        player = self.client.get(reverse('polls:torrent_media_play', args=[job.pk]), {'member': 'media/trailer.mp4'})
+        player = self.client.get(reverse('polls:torrent_media_play', args=[job.pk]), {'path': 'media/trailer.mp4'})
         self.assertEqual(player.status_code, 200)
         self.assertContains(player, '<video')
         stream = self.client.get(
             reverse('polls:torrent_media_stream', args=[job.pk]),
-            {'member': 'media/trailer.mp4'},
+            {'path': 'media/trailer.mp4'},
             HTTP_RANGE='bytes=0-4',
         )
         self.assertEqual(stream.status_code, 206)
@@ -420,9 +428,5 @@ class TorrentMediaTests(FileStoreTestCase):
         self.client.force_login(self.customer2)
         self.assertEqual(self.client.get(
             reverse('polls:torrent_media_stream', args=[job.pk]),
-            {'member': 'media/trailer.mp4'},
+            {'path': 'media/trailer.mp4'},
         ).status_code, 404)
-        self.client.force_login(self.customer)
-        self.client.post(reverse('polls:torrent_delete', args=[job.pk]))
-        self.assertFalse(TorrentJob.objects.filter(pk=job.pk).exists())
-        self.assertFalse(StoredFile.objects.filter(pk=delivery.pk).exists())

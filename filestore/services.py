@@ -115,7 +115,9 @@ def purge_expired_files(now=None):
         else:
             delete_stored_file(stored)
         removed += 1
-    return removed
+    from .torrent_services import purge_expired_jobs
+
+    return removed + purge_expired_jobs(now)
 
 
 def set_auto_delete(stored, enabled):

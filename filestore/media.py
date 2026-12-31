@@ -13,20 +13,32 @@ AUDIO_EXTENSIONS = {
     '.aac', '.aif', '.aiff', '.alac', '.flac', '.m4a', '.m4b', '.mid',
     '.midi', '.mka', '.mp3', '.oga', '.ogg', '.opus', '.wav', '.weba', '.wma',
 }
+# Formats every current browser decodes directly; the rest (AVI, MKV, WMV, …) are converted.
+NATIVE_EXTENSIONS = {
+    '.m4v', '.mov', '.mp4', '.ogv', '.webm',
+    '.aac', '.flac', '.m4a', '.m4b', '.mp3', '.oga', '.ogg', '.opus', '.wav', '.weba',
+}
+_FALLBACK_TYPES = {
+    '.avi': 'video/x-msvideo', '.mkv': 'video/x-matroska', '.ts': 'video/mp2t',
+    '.wmv': 'video/x-ms-wmv', '.3gp': 'video/3gpp', '.mka': 'audio/x-matroska',
+    '.wma': 'audio/x-ms-wma', '.flac': 'audio/flac', '.opus': 'audio/ogg',
+    '.weba': 'audio/webm', '.m4b': 'audio/mp4', '.alac': 'audio/mp4',
+}
 _RANGE_PATTERN = re.compile(r'^bytes=(\d*)-(\d*)$')
 CHUNK_SIZE = 256 * 1024
 
 
 def media_details(filename):
-    """Return a browser-playable MIME type only for known audio/video extensions."""
+    """Describe a known audio/video file: MIME type, kind and whether browsers play it natively."""
     suffix = (filename.rsplit('/', 1)[-1].rsplit('.', 1)[-1] if '.' in filename else '').lower()
     extension = f'.{suffix}'
     if extension not in VIDEO_EXTENSIONS | AUDIO_EXTENSIONS:
         return None
-    content_type = mimetypes.guess_type(filename)[0] or ''
+    content_type = _FALLBACK_TYPES.get(extension) or mimetypes.guess_type(filename)[0] or ''
     if not content_type.startswith(('audio/', 'video/')):
-        return None
-    return {'content_type': content_type, 'kind': content_type.split('/', 1)[0]}
+        content_type = 'video/mp4' if extension in VIDEO_EXTENSIONS else 'audio/mpeg'
+    kind = 'video' if extension in VIDEO_EXTENSIONS else 'audio'
+    return {'content_type': content_type, 'kind': kind, 'native': extension in NATIVE_EXTENSIONS}
 
 
 def _byte_range(request, size):

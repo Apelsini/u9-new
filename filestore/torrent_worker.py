@@ -11,8 +11,8 @@ from .torrent_services import (
     MAX_DOWNLOAD_BYTES,
     clear_failed_job,
     delete_torrent_job,
+    finish_download,
     job_directory,
-    make_delivery_archive,
     next_job,
     worker_lock_path,
 )
@@ -225,10 +225,11 @@ def _process_job(session, libtorrent, job, poll_seconds):
                     download_rate=0,
                     updated_at=finished_at,
                 )
-                delivery_file = make_delivery_archive(current, download_directory)
+                handle = _remove_handle(session, handle)
+                expires_at = finish_download(current, download_directory)
                 TorrentJob.objects.filter(pk=current.pk).update(
                     status=TorrentJob.READY,
-                    delivery_file=delivery_file,
+                    expires_at=expires_at,
                     download_progress=100,
                     transfer_progress=0,
                     error_message='',

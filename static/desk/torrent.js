@@ -51,8 +51,8 @@
     queued: 'В очереди — загрузка еще не началась',
     paused: 'На паузе',
     downloading: 'Скачивается на сервере',
-    ready: 'Скачано на сервер — ожидает передачи на устройство',
-    transferring: 'Передача на устройство',
+    ready: 'Скачано на сервер — файлы можно скачать по одному',
+    transferring: 'Подготовка файлов',
     failed: 'Ошибка загрузки',
     deleting: 'Удаляется',
   }
@@ -61,9 +61,7 @@
     if (!element) return
     const percent = Math.max(0, Math.min(100, Number(value) || 0))
     element.value = percent
-    const text = element.parentElement?.querySelector(
-      element.hasAttribute('data-download-progress') ? '[data-download-percent]' : '[data-transfer-percent]'
-    )
+    const text = element.parentElement?.querySelector('[data-download-percent]')
     if (text) text.textContent = `${percent.toFixed(1)}%`
   }
 
@@ -144,6 +142,76 @@
     element.hidden = !items.length
   }
 
+  const downloadIcon = () => {
+    const svgNs = 'http://www.w3.org/2000/svg'
+    const svg = document.createElementNS(svgNs, 'svg')
+    svg.setAttribute('class', 'icon')
+    svg.setAttribute('aria-hidden', 'true')
+    const use = document.createElementNS(svgNs, 'use')
+    use.setAttribute('href', '#i-download')
+    svg.append(use)
+    return svg
+  }
+
+  const renderFiles = (row, job) => {
+    const section = row.querySelector('[data-files-section]')
+    const fileList = row.querySelector('[data-files-list]')
+    if (!section || !fileList) return
+    const files = job.files || []
+    const signature = JSON.stringify(files.map((file) => [file.path, file.size]))
+    if (fileList.dataset.signature !== signature) {
+      fileList.dataset.signature = signature
+      fileList.replaceChildren(
+        ...files.map((file) => {
+          const item = document.createElement('li')
+          item.className = 'torrent-file'
+          const info = document.createElement('div')
+          info.className = 'torrent-file__info'
+          const name = document.createElement('span')
+          name.className = 'torrent-file__name'
+          name.textContent = file.path
+          name.title = file.path
+          const size = document.createElement('span')
+          size.className = 'torrent-file__size'
+          size.textContent = formatSize(file.size)
+          info.append(name, size)
+
+          const actions = document.createElement('div')
+          actions.className = 'torrent-file__actions'
+          if (file.play_url) {
+            const play = document.createElement('a')
+            play.className = 'btn btn--sm btn--ghost'
+            play.href = file.play_url
+            play.target = '_blank'
+            play.rel = 'noopener'
+            play.textContent = file.media_kind === 'audio' ? 'Listen' : 'Watch'
+            play.setAttribute('aria-label', `Open ${file.name} in the player`)
+            actions.append(play)
+          }
+          const download = document.createElement('a')
+          download.className = 'btn btn--sm btn--red'
+          download.href = file.download_url
+          download.setAttribute('download', '')
+          download.setAttribute('aria-label', `Download ${file.name}`)
+          download.append(downloadIcon(), 'Download')
+          actions.append(download)
+
+          item.append(info, actions)
+          return item
+        })
+      )
+    }
+    const count = section.querySelector('[data-files-count]')
+    if (count) count.textContent = String(files.length)
+    const expiry = section.querySelector('[data-files-expiry]')
+    if (expiry) {
+      expiry.textContent = job.expires_at
+        ? `Files are kept on the server until ${formatTime(job.expires_at).slice(0, 16)}.`
+        : ''
+    }
+    section.hidden = !files.length
+  }
+
   const refresh = async () => {
     try {
       const response = await fetch(list.dataset.statusUrl, {
@@ -162,32 +230,16 @@
         const status = row.querySelector('[data-job-status]')
         const statusText = row.querySelector('[data-job-status-text]')
         const message = row.querySelector('[data-job-message]')
-        const transferSection = row.querySelector('[data-transfer-section]')
-        const downloadForm = row.querySelector('[data-download-form]')
         const toggleForm = row.querySelector('[data-toggle-form]')
         const toggleLabel = row.querySelector('[data-toggle-label]')
         const orderControls = row.querySelector('[data-order-controls]')
         const retryForm = row.querySelector('[data-retry-form]')
         const deleteForm = row.querySelector('[data-delete-form]')
-        const mediaList = row.querySelector('[data-media-list]')
-
-        if (mediaList) {
-          mediaList.replaceChildren()
-          for (const media of job.media_files || []) {
-            const link = document.createElement('a')
-            link.className = 'btn btn--sm btn--ghost'
-            link.href = media.url
-            link.target = '_blank'
-            link.rel = 'noopener'
-            link.textContent = `Play ${media.name}`
-            mediaList.append(link)
-          }
-          mediaList.hidden = !mediaList.childElementCount
-        }
+        renderFiles(row, job)
 
         if (status) status.textContent = labels[job.status] || job.status
         if (statusText) {
-          statusText.textContent = `${labels[job.status] || job.status}${job.status === 'downloading' ? ` — ${Number(job.download_progress || 0).toFixed(1)}%` : job.status === 'transferring' ? ` — ${Number(job.transfer_progress || 0).toFixed(1)}%` : ''}`
+          statusText.textContent = `${labels[job.status] || job.status}${job.status === 'downloading' ? ` — ${Number(job.download_progress || 0).toFixed(1)}%` : ''}`
         }
         if (message) {
           message.textContent = job.error_message || ''
@@ -195,9 +247,6 @@
         }
         renderTiming(row.querySelector('[data-job-timing]'), job)
         updateProgress(row.querySelector('[data-download-progress]'), job.download_progress)
-        updateProgress(row.querySelector('[data-transfer-progress]'), job.transfer_progress)
-        if (transferSection) transferSection.hidden = job.status !== 'transferring'
-        if (downloadForm) downloadForm.hidden = !job.can_download
         if (toggleForm) toggleForm.hidden = !(job.can_pause || job.can_resume)
         if (toggleLabel) toggleLabel.textContent = job.can_resume ? 'Продолжить' : 'Пауза'
         if (orderControls) orderControls.hidden = !job.can_move

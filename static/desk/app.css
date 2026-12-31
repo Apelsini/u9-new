@@ -4070,16 +4070,83 @@ textarea::placeholder {
   color: var(--ink-soft);
 }
 
-.torrent-job__media {
+.media-player__title {
+  overflow-wrap: anywhere;
+}
+
+.media-player__volume {
+  width: 6rem;
+  accent-color: var(--red);
+}
+
+.torrent-files {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.torrent-files__title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 1rem;
+}
+
+.torrent-files__title span {
+  padding: 0.05rem 0.5rem;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  font-size: 0.8rem;
+}
+
+.torrent-files__list {
+  display: flex;
+  flex-direction: column;
+  max-height: 26rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+}
+
+.torrent-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem 0.8rem;
+}
+
+.torrent-file + .torrent-file {
+  border-top: 1px dashed var(--ink-soft);
+}
+
+.torrent-file__info {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.torrent-file__name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.torrent-file__size {
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.torrent-file__actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  flex-basis: 100%;
-}
-
-.torrent-job__media a {
-  max-width: 100%;
-  overflow-wrap: anywhere;
 }
 
 @media (max-width: 560px) {
@@ -4091,7 +4158,8 @@ textarea::placeholder {
     flex-basis: 100%;
   }
 
-  .torrent-job__media a {
-    width: 100%;
+  .torrent-file__actions,
+  .torrent-file__actions a {
+    flex: 1 1 auto;
   }
 }

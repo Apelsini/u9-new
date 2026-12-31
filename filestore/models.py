@@ -100,6 +100,7 @@ class TorrentJob(models.Model):
     started_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
     download_rate = models.PositiveBigIntegerField(default=0)
+    expires_at = models.DateTimeField(null=True, blank=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
     error_message = models.CharField(max_length=500, blank=True)
 

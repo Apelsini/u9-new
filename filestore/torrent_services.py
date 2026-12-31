@@ -1,17 +1,12 @@
 import shutil
-import zipfile
 from datetime import timedelta
-from pathlib import Path
 
-from django.conf import settings
-from django.core.files import File
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
-from django.utils.text import get_valid_filename
 
 from . import services
-from .models import StoredFile, TorrentJob
+from .models import TorrentJob
 
 
 TORRENT_SOURCE_NAMESPACE = 'torrent_source'
@@ -19,6 +14,8 @@ TORRENT_OUTPUT_NAMESPACE = 'torrent_delivery'
 MAX_TORRENT_BYTES = 10 * 1024 * 1024
 MAX_PENDING_PER_USER = 20
 MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024 * 1024
+MAX_LISTED_FILES = 500
+DELIVERY_TTL = timedelta(hours=48)
 
 
 def job_directory(job):
@@ -46,38 +43,91 @@ def next_job():
     return min(heads.values(), key=lambda job: (job.created_at, job.pk), default=None)
 
 
-def make_delivery_archive(job, download_directory):
-    root = services.storage_root().resolve()
-    archive_path = root / f'{job.work_id}.zip'
-    total_size = 0
-    files = []
-    for source in download_directory.rglob('*'):
+def _iter_job_files(directory):
+    for source in sorted(directory.rglob('*')):
         if source.is_symlink() or not source.is_file():
             continue
-        resolved = source.resolve()
-        if download_directory.resolve() not in resolved.parents:
+        relative = source.relative_to(directory)
+        # libtorrent keeps partial pieces of skipped files in hidden "*.parts" files.
+        if any(part.startswith('.') for part in relative.parts) or source.name.endswith('.parts'):
             continue
+        resolved = source.resolve()
+        if directory not in resolved.parents:
+            continue
+        yield resolved, relative.as_posix()
+
+
+def job_files(job, limit=MAX_LISTED_FILES):
+    """List the downloaded files of a ready job, one entry per file, without archiving."""
+    if job.status not in (TorrentJob.READY, TorrentJob.TRANSFERRING):
+        return []
+    try:
+        directory = job_directory(job)
+        if not directory.is_dir():
+            return []
+        files = []
+        for resolved, relative in _iter_job_files(directory):
+            files.append({'path': relative, 'name': resolved.name, 'size': resolved.stat().st_size})
+            if len(files) >= limit:
+                break
+        return files
+    except (OSError, ValueError):
+        return []
+
+
+def resolve_job_file(job, relative):
+    """Return the absolute path of one downloaded file, refusing anything outside the job folder."""
+    if not relative or len(relative) > 1024 or '\x00' in relative or relative.startswith(('/', '\\')):
+        raise ValueError('Invalid file path')
+    directory = job_directory(job)
+    candidate = directory / relative
+    if candidate.is_symlink():
+        raise ValueError('Invalid file path')
+    resolved = candidate.resolve()
+    if directory not in resolved.parents or not resolved.is_file():
+        raise ValueError('File not found')
+    return resolved
+
+
+def finish_download(job, download_directory):
+    """Validate the finished download folder; files stay in place to be fetched one by one."""
+    total_size = 0
+    count = 0
+    for resolved, _relative in _iter_job_files(download_directory.resolve()):
         total_size += resolved.stat().st_size
+        count += 1
         if total_size > MAX_DOWNLOAD_BYTES:
             raise ValueError('This torrent exceeds the 50 GB per-job storage limit.')
-        files.append((resolved, resolved.relative_to(download_directory.resolve()).as_posix()))
-    if not files:
+    if not count:
         raise ValueError('The torrent completed without any files to transfer.')
+    return timezone.now() + DELIVERY_TTL
 
-    try:
-        with zipfile.ZipFile(archive_path, 'w', compression=zipfile.ZIP_DEFLATED, allowZip64=True) as archive:
-            for source, relative_name in files:
-                archive.write(source, arcname=relative_name)
-        safe_name = get_valid_filename(job.name)[:100] or 'torrent-download'
-        with archive_path.open('rb') as handle:
-            stored = services.save_upload(
-                job.owner,
-                File(handle, name=f'{safe_name}.zip'),
-                namespace=TORRENT_OUTPUT_NAMESPACE,
-            )
-        return stored
-    finally:
-        archive_path.unlink(missing_ok=True)
+
+def release_legacy_archive(job):
+    """Drop the ZIP built by older versions once the raw files are available individually."""
+    if not job.delivery_file_id or job.status not in (TorrentJob.READY, TorrentJob.TRANSFERRING):
+        return job
+    if not job_files(job, limit=1):
+        return job
+    delivery = job.delivery_file
+    job.expires_at = job.expires_at or delivery.expires_at or timezone.now() + DELIVERY_TTL
+    job.status = TorrentJob.READY
+    job.transfer_progress = 0
+    job.delivery_file = None
+    job.save(update_fields=['expires_at', 'status', 'transfer_progress', 'delivery_file', 'updated_at'])
+    services.delete_stored_file(delivery)
+    return job
+
+
+def purge_expired_jobs(now=None):
+    now = now or timezone.now()
+    removed = 0
+    for job in TorrentJob.objects.filter(
+        status=TorrentJob.READY, expires_at__isnull=False, expires_at__lte=now,
+    ).select_related('source_file', 'delivery_file'):
+        delete_torrent_job(job)
+        removed += 1
+    return removed
 
 
 def delete_torrent_job(job):

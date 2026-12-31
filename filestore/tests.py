@@ -430,3 +430,59 @@ class TorrentQueueTests(FileStoreTestCase):
             reverse('polls:torrent_media_stream', args=[job.pk]),
             {'path': 'media/trailer.mp4'},
         ).status_code, 404)
+
+
+class TorrentDiskSpaceTests(TorrentQueueTests):
+    GIB = 1024 ** 3
+
+    def test_low_space_message_only_when_remaining_download_does_not_fit(self):
+        from unittest import mock
+
+        from . import torrent_services
+
+        with mock.patch.object(torrent_services, 'free_disk_bytes', return_value=2 * self.GIB):
+            self.assertEqual(torrent_services.low_space_message(1 * self.GIB), '')
+            message = torrent_services.low_space_message(5 * self.GIB)
+        self.assertIn('осталось мало места', message)
+        self.assertIn('Освободите место и снимите закачку с паузы', message)
+        self.assertIn('5.00 ГБ', message)
+
+    def test_free_space_respects_hosting_quota(self):
+        from pathlib import Path
+        from unittest import mock
+
+        from . import torrent_services
+
+        home = Path(self.tempdir) / 'home'
+        home.mkdir()
+        (home / 'site.bin').write_bytes(b'x' * 1_000_000)
+        with mock.patch.object(torrent_services, 'DISK_QUOTA_BYTES', 3_000_000), \
+                mock.patch.object(torrent_services, 'DISK_USAGE_ROOT', str(home)):
+            free = torrent_services.free_disk_bytes(max_age=0)
+        self.assertLessEqual(free, 2_000_000)
+        self.assertGreater(free, 1_900_000)
+
+    def test_worker_pauses_job_with_warning_and_resume_clears_it(self):
+        from unittest import mock
+
+        from . import torrent_worker
+        from .models import TorrentJob
+
+        job = self.create_job('big', status=TorrentJob.DOWNLOADING)
+        TorrentJob.objects.filter(pk=job.pk).update(started_at=timezone.now())
+        handle = mock.Mock()
+        warning = 'На сервере осталось мало места'
+        with mock.patch.object(torrent_worker, 'low_space_message', return_value=warning):
+            self.assertTrue(torrent_worker._pause_if_low_space(handle, job.pk, self.GIB, max_age=0))
+        handle.pause.assert_called_once()
+        job.refresh_from_db()
+        self.assertEqual(job.status, TorrentJob.PAUSED)
+        self.assertEqual(job.error_message, warning)
+
+        with mock.patch.object(torrent_worker, 'low_space_message', return_value=''):
+            self.assertFalse(torrent_worker._pause_if_low_space(mock.Mock(), job.pk, self.GIB, max_age=0))
+
+        self.client.post(reverse('polls:torrent_toggle', args=[job.pk]))
+        job.refresh_from_db()
+        self.assertEqual(job.status, TorrentJob.DOWNLOADING)
+        self.assertEqual(job.error_message, '')

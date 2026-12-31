@@ -8,11 +8,13 @@ from django.utils import timezone
 from . import services
 from .models import TorrentJob
 from .torrent_services import (
+    DISK_USAGE_CACHE_SECONDS,
     MAX_DOWNLOAD_BYTES,
     clear_failed_job,
     delete_torrent_job,
     finish_download,
     job_directory,
+    low_space_message,
     next_job,
     worker_lock_path,
 )
@@ -22,6 +24,7 @@ POSTGRES_LOCK_ID = 917_440_281
 IP_FILTER_BLOCKED = 1
 UPLOAD_RATE_LIMIT = 64 * 1024
 STATUS_LOG_INTERVAL_SECONDS = 30
+DISK_CHECK_INTERVAL_SECONDS = 60
 PRIVATE_IP_RANGES = [
     ('0.0.0.0', '0.255.255.255'),
     ('10.0.0.0', '10.255.255.255'),
@@ -156,6 +159,26 @@ def _log_status(job_pk, status):
     )
 
 
+def _pause_if_low_space(handle, job_pk, remaining_bytes, max_age):
+    """Pause the job with a warning when the rest of the download does not fit on disk."""
+    try:
+        message = low_space_message(remaining_bytes, max_age=max_age)
+    except OSError:
+        logger.exception('Could not measure free disk space for torrent job %s', job_pk)
+        return False
+    if not message:
+        return False
+    handle.pause()
+    TorrentJob.objects.filter(pk=job_pk).update(
+        status=TorrentJob.PAUSED,
+        download_rate=0,
+        error_message=message,
+        updated_at=timezone.now(),
+    )
+    logger.warning('Torrent job %s paused: %s', job_pk, message)
+    return True
+
+
 def _process_job(session, libtorrent, job, poll_seconds):
     handle = None
     try:
@@ -185,6 +208,8 @@ def _process_job(session, libtorrent, job, poll_seconds):
         )
 
         last_status_log = 0.0
+        # Checked before the first byte is written, after every resume, and once a minute.
+        last_disk_check = None
         while True:
             current = TorrentJob.objects.select_related('owner').filter(pk=job.pk).first()
             if current is None:
@@ -196,7 +221,18 @@ def _process_job(session, libtorrent, job, poll_seconds):
                 return
             if current.status == TorrentJob.PAUSED:
                 handle.pause()
+                last_disk_check = None
             else:
+                now = time.monotonic()
+                if last_disk_check is None or now - last_disk_check >= DISK_CHECK_INTERVAL_SECONDS:
+                    fresh = last_disk_check is None
+                    last_disk_check = now
+                    status = handle.status()
+                    remaining = int(status.total_wanted) - int(status.total_wanted_done)
+                    max_age = 0 if fresh else DISK_USAGE_CACHE_SECONDS
+                    if _pause_if_low_space(handle, current.pk, remaining, max_age=max_age):
+                        time.sleep(poll_seconds)
+                        continue
                 handle.resume()
                 if current.status != TorrentJob.DOWNLOADING:
                     TorrentJob.objects.filter(pk=current.pk).update(

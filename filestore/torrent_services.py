@@ -1,6 +1,10 @@
+import os
 import shutil
+import time
 from datetime import timedelta
+from pathlib import Path
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
@@ -16,6 +20,76 @@ MAX_PENDING_PER_USER = 20
 MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024 * 1024
 MAX_LISTED_FILES = 500
 DELIVERY_TTL = timedelta(hours=48)
+GIB = 1024 ** 3
+# Space kept free for the site, logs, the database and other tools.
+DISK_RESERVE_BYTES = getattr(settings, 'TORRENT_DISK_RESERVE_BYTES', 512 * 1024 * 1024)
+# The hosting account limit (cPanel "Использование диска"). statvfs only sees the shared
+# server disk, so account usage is measured separately. Set to 0 to rely on statvfs alone.
+DISK_QUOTA_BYTES = getattr(settings, 'TORRENT_DISK_QUOTA_BYTES', 10 * 1000 ** 3)
+DISK_USAGE_ROOT = getattr(settings, 'TORRENT_DISK_USAGE_ROOT', None)
+DISK_USAGE_CACHE_SECONDS = 120
+LOW_SPACE_MESSAGE = (
+    'На сервере осталось мало места (свободно {free}, для закачки нужно ещё {needed}), '
+    'поэтому скачивание поставлено на паузу. Освободите место и снимите закачку с паузы для продолжения.'
+)
+_usage_cache = {}
+
+
+def _format_gb(size):
+    return f'{max(0, size) / GIB:.2f} ГБ'
+
+
+def _allocated_bytes(root):
+    """Allocated size of a tree (sparse-aware), like ``du``; unreadable entries are skipped."""
+    total = 0
+    stack = [str(root)]
+    while stack:
+        try:
+            entries = os.scandir(stack.pop())
+        except OSError:
+            continue
+        with entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        stack.append(entry.path)
+                    else:
+                        stat = entry.stat(follow_symlinks=False)
+                        total += getattr(stat, 'st_blocks', 0) * 512 or stat.st_size
+                except OSError:
+                    continue
+    return total
+
+
+def account_usage_bytes(root, max_age=DISK_USAGE_CACHE_SECONDS):
+    cached = _usage_cache.get(str(root))
+    now = time.monotonic()
+    if cached and now - cached[0] < max_age:
+        return cached[1]
+    used = _allocated_bytes(root)
+    _usage_cache[str(root)] = (now, used)
+    return used
+
+
+def free_disk_bytes(max_age=DISK_USAGE_CACHE_SECONDS):
+    """Bytes still writable: the smaller of free disk space and what remains of the account quota."""
+    storage = services.storage_root().resolve()
+    storage.mkdir(parents=True, exist_ok=True)
+    stats = os.statvfs(storage)
+    free = stats.f_bavail * stats.f_frsize
+    if DISK_QUOTA_BYTES:
+        root = Path(DISK_USAGE_ROOT) if DISK_USAGE_ROOT else Path.home()
+        free = min(free, DISK_QUOTA_BYTES - account_usage_bytes(root, max_age))
+    return free
+
+
+def low_space_message(remaining_bytes, max_age=DISK_USAGE_CACHE_SECONDS):
+    """Return the pause warning when the rest of a download will not fit, else an empty string."""
+    free = free_disk_bytes(max_age)
+    needed = max(0, remaining_bytes) + DISK_RESERVE_BYTES
+    if free >= needed:
+        return ''
+    return LOW_SPACE_MESSAGE.format(free=_format_gb(free - DISK_RESERVE_BYTES), needed=_format_gb(remaining_bytes))
 
 
 def job_directory(job):

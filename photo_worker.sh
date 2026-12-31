@@ -16,6 +16,8 @@ cd "$DEPLOYPATH" || exit 1
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
 export PHOTO_RESTORE_THREADS="${PHOTO_RESTORE_THREADS:-1}"
 export PYTHONUNBUFFERED=1
+# glibc otherwise keeps a memory arena per thread, which counts against the 1.5 GB hosting limit.
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
 
 flock -n -E "$BUSY" "$LOCKFILE" \
   "$VIRTUALENV/bin/python" -u manage.py run_photo_worker --poll-seconds 2 >>"$LOGFILE" 2>&1

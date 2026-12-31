@@ -200,6 +200,7 @@ def torrent_toggle(request, pk):
     job = get_object_or_404(TorrentJob, pk=pk, owner=request.user)
     if job.status == TorrentJob.PAUSED:
         job.status = TorrentJob.DOWNLOADING if job.started_at else TorrentJob.QUEUED
+        job.error_message = ''
         messages.success(request, f'«{job.name}» продолжит загрузку по очереди.')
     elif job.status in (TorrentJob.QUEUED, TorrentJob.DOWNLOADING):
         job.status = TorrentJob.PAUSED
@@ -207,7 +208,7 @@ def torrent_toggle(request, pk):
     else:
         messages.error(request, 'Для этого задания пауза сейчас недоступна.')
         return redirect('polls:torrent')
-    job.save(update_fields=['status', 'updated_at'])
+    job.save(update_fields=['status', 'error_message', 'updated_at'])
     return redirect('polls:torrent')
 
 

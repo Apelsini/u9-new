@@ -3,7 +3,7 @@
 Three stages run in a fixed order, each optional:
 
 1. Colorize  - DDColor-T (piddnad/DDColor, Apache-2.0). Predicts the Lab a/b channels for a
-   512x512 grey image; they are upscaled and merged with the full-resolution lightness.
+   256x256 grey image; they are upscaled and merged with the full-resolution lightness.
 2. Denoise   - SCUNet real-world blind denoiser (cszn/SCUNet, Apache-2.0). Removes film grain,
    sensor noise, JPEG blocks and offset-print/scan texture.
 3. Upscale   - Real-ESRGAN (xinntao/Real-ESRGAN, BSD-3). Generative 4x super-resolution.
@@ -36,11 +36,13 @@ class ModelFile:
 
 MODELS = {
     'colorize': [
+        # The 256 px export peaks near 550 MB; the 512 px one needs ~1.5 GB, which the 1.5 GB
+        # hosting limit cannot hold. Colour is low-frequency, so 256 px chroma is enough.
         ModelFile(
-            'ddcolor_tiny.onnx',
-            f'{HF}/irhamtri/ddcolor-onnx/resolve/69aab83e33f971e8683940681d307b9c71078911/'
-            'ddcolor-tiny-512-mixed.onnx',
-            122952682, '9b1cdc6b006d8802433349f7eebe16ac2a3f86f52d050d6ca5d8abd91c1b1a60',
+            'ddcolor_tiny_256.onnx',
+            f'{HF}/RonngZ/free-tool-models/resolve/b65bfd1027217d2e6228c762a6819984aa153460/'
+            'image-colorizer/ddcolor-tiny-256-fp16.onnx',
+            113022111, 'c50ff07e9c02285208bac88130dce46c3eb0961464f01e4597fe8f663761f8c7',
         ),
     ],
     'denoise_faithful': [
@@ -89,8 +91,10 @@ MODELS = {
     ],
 }
 
-COLORIZE_SIZE = 512
+COLORIZE_SIZE = 256
 COLOR_SCALE = 0.6
+DENOISE_TILE = 96
+DENOISE_OVERLAP = 16
 COLOR_MAX_CHROMA = 35.0
 COLOR_FAINT = 12.0
 
@@ -161,6 +165,8 @@ def _session(key):
     # memory limit kills the process (silently, SIGKILL) when they grow.
     options.enable_cpu_mem_arena = False
     options.enable_mem_pattern = False
+    # Full optimization folds fp16 weights into extra fp32 copies (~+250 MB for DDColor).
+    options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
     session = ort.InferenceSession(
         str(model_dir() / MODELS[key][0].name), sess_options=options, providers=['CPUExecutionProvider'],
     )
@@ -169,8 +175,19 @@ def _session(key):
 
 
 def release_sessions():
-    """Free model memory between jobs; the shared host has a tight RAM limit."""
+    """Free model memory between stages and jobs; the shared host has a tight RAM limit."""
     _sessions.clear()
+    gc.collect()
+    _malloc_trim()
+
+
+def _malloc_trim():
+    # glibc keeps freed heap pages mapped; the hosting limit counts them until trimmed.
+    try:
+        import ctypes
+        ctypes.CDLL('libc.so.6').malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
 
 
 def load_rgb(path):
@@ -224,10 +241,6 @@ def lab_to_rgb(lightness, a, b):
     return _linear_to_srgb(xyz @ _XYZ_TO_RGB.T).astype(np.float32)
 
 
-def _resize_channel(channel, size):
-    return np.asarray(Image.fromarray(channel.astype(np.float32), mode='F').resize(size, Image.BILINEAR))
-
-
 # --- stages ------------------------------------------------------------------------------------
 
 def colorize(image, strength, progress=lambda fraction: None):
@@ -242,16 +255,21 @@ def colorize(image, strength, progress=lambda fraction: None):
     progress(0.6)
 
     width, height = image.size
-    a = _resize_channel(ab[0], (width, height)) * COLOR_SCALE
-    b = _resize_channel(ab[1], (width, height)) * COLOR_SCALE
+    channels = [Image.fromarray(np.ascontiguousarray(c, dtype=np.float32), mode='F') for c in ab]
     out = np.empty((height, width, 3), dtype=np.uint8)
     source = np.asarray(image)
     strip = 512
     for top in range(0, height, strip):
-        rows = slice(top, min(top + strip, height))
+        bottom = min(top + strip, height)
+        rows = slice(top, bottom)
         rgb = source[rows].astype(np.float32) / 255.0
         lightness, _, _ = rgb_to_lab(rgb)
-        sa, sb = a[rows], b[rows]
+        # Resize only this strip's slice of the low-res chroma, never a full-size float plane.
+        box = (0.0, top * COLORIZE_SIZE / height, float(COLORIZE_SIZE), bottom * COLORIZE_SIZE / height)
+        sa, sb = (
+            np.asarray(c.resize((width, bottom - top), Image.BILINEAR, box=box)) * COLOR_SCALE
+            for c in channels
+        )
         chroma = np.sqrt(sa * sa + sb * sb)
         limit = np.minimum(COLOR_MAX_CHROMA, np.maximum(lightness, 0.0) * 0.6 + 4.0)
         scale = np.where(chroma > limit, limit / np.maximum(chroma, 1e-6), 1.0)
@@ -263,7 +281,10 @@ def colorize(image, strength, progress=lambda fraction: None):
     return Image.fromarray(out)
 
 
-def _tiled(session, image, scale, tile, overlap, align, progress):
+def _tiled(session, image, scale, tile, overlap, align, progress, model_scale=None):
+    """Run the model tile by tile. ``model_scale`` is the network's native factor; when it is
+    larger than ``scale`` each tile is shrunk right away, so no full model-scale image exists."""
+    model_scale = model_scale or scale
     source = np.asarray(image)
     height, width = source.shape[:2]
     out = np.empty((height * scale, width * scale, 3), dtype=np.uint8)
@@ -285,11 +306,15 @@ def _tiled(session, image, scale, tile, overlap, align, progress):
                 patch = np.pad(patch, ((0, pad_h), (0, pad_w), (0, 0)), mode='edge')
             tensor = np.ascontiguousarray(patch.transpose(2, 0, 1)[None])
             result = session.run(None, {name: tensor})[0][0]
-            oy, ox = (y0 - py0) * scale, (x0 - px0) * scale
-            region = result[:, oy:oy + (y1 - y0) * scale, ox:ox + (x1 - x0) * scale]
-            out[y0 * scale:y1 * scale, x0 * scale:x1 * scale] = np.clip(
-                region.transpose(1, 2, 0) * 255.0 + 0.5, 0, 255,
+            result = np.clip(
+                result[:, :ph * model_scale, :pw * model_scale].transpose(1, 2, 0) * 255.0 + 0.5, 0, 255,
             ).astype(np.uint8)
+            if model_scale != scale:
+                result = np.asarray(Image.fromarray(result).resize((pw * scale, ph * scale), Image.LANCZOS))
+            oy, ox = (y0 - py0) * scale, (x0 - px0) * scale
+            out[y0 * scale:y1 * scale, x0 * scale:x1 * scale] = result[
+                oy:oy + (y1 - y0) * scale, ox:ox + (x1 - x0) * scale
+            ]
             done += 1
             progress(done / total)
     return Image.fromarray(out)
@@ -297,7 +322,11 @@ def _tiled(session, image, scale, tile, overlap, align, progress):
 
 def denoise(image, strength, mode='faithful', progress=lambda fraction: None):
     session = _session('denoise_strong' if mode == 'strong' else 'denoise_faithful')
-    cleaned = _tiled(session, image, scale=1, tile=256, overlap=32, align=64, progress=progress)
+    # SCUNet memory grows with the square of the patch: 320 px patches peaked at ~1.8 GB,
+    # 128 px (96 + 2x16 overlap) stay near 410 MB.
+    cleaned = _tiled(
+        session, image, scale=1, tile=DENOISE_TILE, overlap=DENOISE_OVERLAP, align=64, progress=progress,
+    )
     if strength >= 0.999:
         return cleaned
     return Image.blend(image, cleaned, max(0.0, strength))
@@ -306,11 +335,9 @@ def denoise(image, strength, mode='faithful', progress=lambda fraction: None):
 def upscale(image, scale, mode='fast', progress=lambda fraction: None):
     session = _session('upscale_quality' if mode == 'quality' else 'upscale_fast')
     tile = 128 if mode == 'quality' else 192
-    enlarged = _tiled(session, image, scale=4, tile=tile, overlap=12, align=1, progress=progress)
-    if scale == 4:
-        return enlarged
-    width, height = image.size
-    return enlarged.resize((width * scale, height * scale), Image.LANCZOS)
+    return _tiled(
+        session, image, scale=scale, tile=tile, overlap=12, align=1, progress=progress, model_scale=4,
+    )
 
 
 def fit_for_output(image, scale, max_output_pixels):
@@ -337,7 +364,6 @@ def run_pipeline(image, options, progress=lambda fraction: None, max_output_pixe
 
         if index:
             release_sessions()
-            gc.collect()
         log(f'Stage {key} on {image.size[0]}x{image.size[1]} ...')
         stage_started = time.monotonic()
         settings_for = options[key]

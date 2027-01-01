@@ -1,7 +1,11 @@
+import tempfile
+from pathlib import Path
+from unittest import mock
+
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 
-from . import vpn_services
+from . import vpn_relay, vpn_services
 from .models import VpnAccount
 
 
@@ -46,3 +50,45 @@ class VpnAccessTests(TestCase):
 
     def test_anonymous_redirected(self):
         self.assertEqual(self.client.get('/tools/vpn/').status_code, 302)
+
+
+@override_settings(VPN_RELAY_MAX_STREAMS=1, VPN_RELAY_MAX_UPLOADS=1, VPN_LOCAL_PORT=1)
+class VpnRelayCapTests(TestCase):
+    """The relay must never take more app processes than its slots allow."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        patches = [
+            mock.patch.object(vpn_services, 'runtime_dir', return_value=Path(self.tmp.name)),
+            mock.patch.object(vpn_services, 'worker_alive', return_value=True),
+        ]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.addCleanup(self.tmp.cleanup)
+
+    def test_stream_rejected_when_slot_busy(self):
+        held = vpn_relay._acquire_slot('stream', 1)
+        self.addCleanup(held.close)
+        response = self.client.get('/vpn-tunnel/abc')
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response['Retry-After'], '1')
+
+    def test_upload_rejected_when_slot_busy(self):
+        held = vpn_relay._acquire_slot('upload', 1)
+        self.addCleanup(held.close)
+        response = self.client.post('/vpn-tunnel/abc/0', data=b'x', content_type='application/octet-stream')
+        self.assertEqual(response.status_code, 503)
+
+    def test_free_slot_is_used_and_released(self):
+        self.assertEqual(self.client.get('/vpn-tunnel/abc').status_code, 502)
+        held = vpn_relay._acquire_slot('stream', 1)
+        self.assertIsNotNone(held)
+        held.close()
+
+    @override_settings(VPN_RELAY_ENABLED=False)
+    def test_disabled_relay_takes_no_slot(self):
+        self.assertEqual(self.client.get('/vpn-tunnel/abc').status_code, 503)
+        held = vpn_relay._acquire_slot('stream', 1)
+        self.assertIsNotNone(held)
+        held.close()

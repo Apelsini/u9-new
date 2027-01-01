@@ -214,12 +214,16 @@ VPN_PATH = '/' + os.environ.get('VPN_PATH', 'vpn-tunnel').strip('/')
 VPN_PUBLIC_HOST = os.environ.get('VPN_PUBLIC_HOST', 'u9.by')
 VPN_PUBLIC_PORT = int(os.environ.get('VPN_PUBLIC_PORT', '443'))
 VPN_POLL_SECONDS = int(os.environ.get('VPN_POLL_SECONDS', '15'))
-# LiteSpeed ignores the .htaccess [P] proxy, so Django relays the tunnel. Each open download
-# stream holds one app process; keep this below LSAPI_CHILDREN so the site stays responsive.
-VPN_RELAY_MAX_STREAMS = int(os.environ.get('VPN_RELAY_MAX_STREAMS', '6'))
+# LiteSpeed ignores the .htaccess [P] proxy, so Django relays the tunnel. Every relayed request
+# holds one app process and the host allows only LSAPI_CHILDREN (6) of them, so the relay may use
+# at most MAX_STREAMS + MAX_UPLOADS processes; the rest always stay free for the site.
+VPN_RELAY_ENABLED = _env_flag('VPN_RELAY_ENABLED', True)
+VPN_RELAY_MAX_STREAMS = int(os.environ.get('VPN_RELAY_MAX_STREAMS', '1'))
+VPN_RELAY_MAX_UPLOADS = int(os.environ.get('VPN_RELAY_MAX_UPLOADS', '1'))
 # The app cannot see a client hang up while it waits on Xray, so a quiet stream is dropped
-# after this many seconds to free its process for the next connection.
-VPN_RELAY_IDLE_SECONDS = int(os.environ.get('VPN_RELAY_IDLE_SECONDS', '25'))
+# after this many seconds, and any stream after MAX_SECONDS, to free its process.
+VPN_RELAY_IDLE_SECONDS = int(os.environ.get('VPN_RELAY_IDLE_SECONDS', '20'))
+VPN_RELAY_MAX_SECONDS = int(os.environ.get('VPN_RELAY_MAX_SECONDS', '120'))
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/3.2/ref/settings/#default-auto-field

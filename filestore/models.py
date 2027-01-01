@@ -115,6 +115,19 @@ class TorrentJob(models.Model):
         return f'{self.name} ({self.get_status_display()})'
 
 
+class TorrentDevice(models.Model):
+    """The customer's Android sync app: when it is online, finished torrents wait for it."""
+
+    owner = models.OneToOneField(User, on_delete=models.CASCADE, related_name='torrent_device')
+    last_seen_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    user_agent = models.CharField(max_length=255, blank=True)
+    delivered_count = models.PositiveIntegerField(default=0)
+    delivered_bytes = models.PositiveBigIntegerField(default=0)
+
+    def __str__(self):
+        return f'Torrent device of {self.owner}'
+
+
 class PhotoProject(models.Model):
     """One uploaded photo and its restored versions, kept together in one folder.
 

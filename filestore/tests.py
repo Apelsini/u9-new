@@ -510,3 +510,105 @@ class TorrentDiskSpaceTests(TorrentQueueTests):
         job.refresh_from_db()
         self.assertEqual(job.status, TorrentJob.DOWNLOADING)
         self.assertEqual(job.error_message, '')
+
+
+class TorrentDeviceApiTests(FileStoreTestCase):
+    create_job = TorrentQueueTests.create_job
+
+    def auth(self, username='casey', password='x'):
+        import base64
+
+        token = base64.b64encode(f'{username}:{password}'.encode()).decode()
+        return {'HTTP_AUTHORIZATION': f'Basic {token}'}
+
+    def ready_job(self, name='movie', user=None):
+        from .models import TorrentJob
+        from .torrent_services import job_directory
+
+        job = self.create_job(name, user=user, status=TorrentJob.READY)
+        TorrentJob.objects.filter(pk=job.pk).update(finished_at=timezone.now())
+        job.refresh_from_db()
+        directory = job_directory(job)
+        (directory / 'sub').mkdir(parents=True)
+        (directory / 'a.mkv').write_bytes(b'12345')
+        (directory / 'sub' / 'b.srt').write_bytes(b'abc')
+        return job
+
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import cache
+
+        cache.clear()
+        self.client.logout()
+
+    def test_device_requires_valid_customer_credentials(self):
+        self.assertEqual(self.client.get(reverse('polls:torrent_device_ping')).status_code, 401)
+        self.assertEqual(self.client.get(reverse('polls:torrent_device_ping'), **self.auth(password='bad')).status_code, 401)
+        self.assertEqual(self.client.get(reverse('polls:torrent_device_ping'), **self.auth('demo')).status_code, 403)
+        ok = self.client.get(reverse('polls:torrent_device_ping'), **self.auth())
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(ok.json()['username'], 'casey')
+        self.assertIsNotNone(self.customer.torrent_device.last_seen_at)
+
+    def test_device_login_is_throttled(self):
+        from . import torrent_device_views
+
+        for _ in range(torrent_device_views.FAILED_LOGIN_LIMIT):
+            self.client.get(reverse('polls:torrent_device_ping'), **self.auth(password='bad'))
+        blocked = self.client.get(reverse('polls:torrent_device_ping'), **self.auth())
+        self.assertEqual(blocked.status_code, 429)
+
+    def test_device_lists_downloads_files_and_done_deletes_everything(self):
+        from .models import StoredFile, TorrentJob
+        from .torrent_services import job_directory, publish_to_fileshare
+
+        job = self.ready_job()
+        other = self.ready_job('foreign', user=self.customer2)
+        publish_to_fileshare(job)
+        self.assertEqual(StoredFile.objects.filter(owner=self.customer, namespace=StoredFile.NAMESPACE_FILESHARE).count(), 2)
+
+        listing = self.client.get(reverse('polls:torrent_device_jobs'), **self.auth()).json()
+        self.assertEqual([item['id'] for item in listing['jobs']], [job.pk])
+        files = {item['path']: item for item in listing['jobs'][0]['files']}
+        self.assertEqual(set(files), {'a.mkv', 'sub/b.srt'})
+
+        response = self.client.get(files['sub/b.srt']['url'], **self.auth())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b''.join(response.streaming_content), b'abc')
+        escape = self.client.get(
+            reverse('polls:torrent_device_file', args=[job.pk]) + '?path=../../secret', **self.auth(),
+        )
+        self.assertEqual(escape.status_code, 404)
+        foreign = self.client.get(
+            reverse('polls:torrent_device_file', args=[other.pk]) + '?path=a.mkv', **self.auth(),
+        )
+        self.assertEqual(foreign.status_code, 404)
+
+        progress = self.client.get(listing['jobs'][0]['progress_url'] + '?bytes=4', **self.auth())
+        self.assertEqual(progress.json()['transfer_progress'], 50.0)
+        job.refresh_from_db()
+        self.assertEqual(job.status, TorrentJob.TRANSFERRING)
+
+        directory = job_directory(job)
+        self.assertEqual(self.client.get(reverse('polls:torrent_device_done', args=[other.pk]), **self.auth()).status_code, 404)
+        done = self.client.get(listing['jobs'][0]['done_url'], **self.auth())
+        self.assertEqual(done.status_code, 200)
+        self.assertFalse(TorrentJob.objects.filter(pk=job.pk).exists())
+        self.assertFalse(directory.exists())
+        self.assertEqual(StoredFile.objects.filter(owner=self.customer, namespace=StoredFile.NAMESPACE_FILESHARE).count(), 0)
+        self.assertTrue(TorrentJob.objects.filter(pk=other.pk).exists())
+        self.customer.torrent_device.refresh_from_db()
+        self.assertEqual(self.customer.torrent_device.delivered_count, 1)
+        self.assertEqual(self.customer.torrent_device.delivered_bytes, 8)
+
+    def test_active_device_holds_queue_until_finished_torrent_is_taken(self):
+        from .models import TorrentDevice
+        from .torrent_services import next_job
+
+        finished = self.ready_job()
+        queued = self.create_job('next')
+        self.assertEqual(next_job().pk, queued.pk)
+        TorrentDevice.objects.create(owner=self.customer, last_seen_at=timezone.now())
+        self.assertIsNone(next_job())
+        self.client.get(reverse('polls:torrent_device_done', args=[finished.pk]), **self.auth())
+        self.assertEqual(next_job().pk, queued.pk)

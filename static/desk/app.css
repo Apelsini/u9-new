@@ -3825,6 +3825,40 @@ textarea::placeholder {
   margin: 0;
 }
 
+.torrent-android {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.torrent-android__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.torrent-android__copy h2,
+.torrent-android__copy p {
+  margin: 0;
+}
+
+.torrent-android__status {
+  font-weight: 700;
+}
+
+@media (min-width: 48rem) {
+  .torrent-android {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .torrent-android .btn {
+    flex-shrink: 0;
+  }
+}
+
 .torrent-list {
   display: flex;
   flex-direction: column;

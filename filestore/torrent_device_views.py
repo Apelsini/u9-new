@@ -1,0 +1,184 @@
+"""HTTP API for the u9 Torrent Sync Android app.
+
+The app authenticates every request with HTTP Basic credentials (the customer's u9.by
+login) instead of a session, so it never needs cookies or CSRF tokens. All endpoints
+are GET, as the app polls once a minute.
+"""
+
+import base64
+import binascii
+from functools import wraps
+from urllib.parse import urlencode
+
+from django.contrib.auth import authenticate
+from django.core.cache import cache
+from django.db import transaction
+from django.http import Http404, JsonResponse
+from django.shortcuts import get_object_or_404
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods
+
+from . import services
+from .media import download_response
+from .models import TorrentDevice, TorrentJob
+from .torrent_services import (
+    delete_torrent_job,
+    display_name,
+    job_files,
+    release_stale_transfers,
+    resolve_job_file,
+)
+from .translit import ascii_filename
+
+POLL_SECONDS = 60
+FAILED_LOGIN_LIMIT = 10
+FAILED_LOGIN_WINDOW_SECONDS = 15 * 60
+DELIVERABLE = (TorrentJob.READY, TorrentJob.TRANSFERRING)
+
+
+def _error(code, status):
+    response = JsonResponse({'error': code}, status=status)
+    if status == 401:
+        response['WWW-Authenticate'] = 'Basic realm="u9.by torrent sync", charset="UTF-8"'
+    return response
+
+
+def _basic_credentials(request):
+    header = request.META.get('HTTP_AUTHORIZATION', '')
+    scheme, _, encoded = header.partition(' ')
+    if scheme.lower() != 'basic' or not encoded:
+        return None
+    try:
+        decoded = base64.b64decode(encoded.strip(), validate=True).decode('utf-8')
+    except (binascii.Error, UnicodeDecodeError):
+        return None
+    username, sep, password = decoded.partition(':')
+    if not sep or not username or len(username) > 150 or len(password) > 1024:
+        return None
+    return username, password
+
+
+def _throttle_key(request):
+    return f'torrent-device-failures:{services.client_ip(request) or "unknown"}'
+
+
+def device_api(view):
+    """Authenticate the device with HTTP Basic credentials; only customers may sync."""
+
+    @wraps(view)
+    @never_cache
+    @require_http_methods(['GET', 'HEAD'])
+    def wrapper(request, *args, **kwargs):
+        key = _throttle_key(request)
+        failures = cache.get(key, 0)
+        if failures >= FAILED_LOGIN_LIMIT:
+            return _error('too_many_attempts', 429)
+        credentials = _basic_credentials(request)
+        user = authenticate(request, username=credentials[0], password=credentials[1]) if credentials else None
+        if user is None or not user.is_active:
+            cache.set(key, failures + 1, FAILED_LOGIN_WINDOW_SECONDS)
+            return _error('invalid_credentials', 401)
+        if not user.is_staff:
+            return _error('customers_only', 403)
+        device, _ = TorrentDevice.objects.get_or_create(owner=user)
+        device.last_seen_at = timezone.now()
+        device.user_agent = request.META.get('HTTP_USER_AGENT', '')[:255]
+        device.save(update_fields=['last_seen_at', 'user_agent'])
+        request.device_user = user
+        request.device = device
+        return view(request, *args, **kwargs)
+
+    return wrapper
+
+
+def _deliverable_job(request, pk):
+    job = get_object_or_404(TorrentJob, pk=pk, owner=request.device_user)
+    if job.status not in DELIVERABLE:
+        raise Http404('Torrent is not ready')
+    return job
+
+
+@device_api
+def device_ping(request):
+    return JsonResponse({
+        'ok': True,
+        'username': request.device_user.get_username(),
+        'poll_seconds': POLL_SECONDS,
+    })
+
+
+@device_api
+def device_jobs(request):
+    """Finished torrents waiting for the device, oldest first, with every file to fetch."""
+    release_stale_transfers()
+    user = request.device_user
+    jobs = []
+    for job in TorrentJob.objects.filter(owner=user, status__in=DELIVERABLE).order_by('finished_at', 'pk'):
+        files = []
+        for item in job_files(job, limit=None):
+            files.append({
+                'name': display_name(item['name']),
+                'path': item['path'],
+                'size': item['size'],
+                'url': f"{reverse('polls:torrent_device_file', args=[job.pk])}?{urlencode({'path': item['path']})}",
+            })
+        jobs.append({
+            'id': job.pk,
+            'name': job.name,
+            'total_bytes': sum(entry['size'] for entry in files),
+            'files': files,
+            'progress_url': reverse('polls:torrent_device_progress', args=[job.pk]),
+            'done_url': reverse('polls:torrent_device_done', args=[job.pk]),
+        })
+    pending = TorrentJob.objects.filter(
+        owner=user, status__in=[TorrentJob.QUEUED, TorrentJob.PAUSED, TorrentJob.DOWNLOADING],
+    ).count()
+    return JsonResponse({'jobs': jobs, 'pending_on_server': pending, 'poll_seconds': POLL_SECONDS})
+
+
+@device_api
+def device_file(request, pk):
+    job = _deliverable_job(request, pk)
+    try:
+        path = resolve_job_file(job, request.GET.get('path', ''))
+    except (OSError, ValueError) as exc:
+        raise Http404('File not found') from exc
+    return download_response(request, path, ascii_filename(display_name(path.name)))
+
+
+@device_api
+def device_progress(request, pk):
+    """The device reports how many bytes of this torrent it already holds."""
+    job = _deliverable_job(request, pk)
+    try:
+        received = max(0, int(request.GET.get('bytes', '0')))
+    except ValueError:
+        return _error('invalid_bytes', 400)
+    total = sum(item['size'] for item in job_files(job, limit=None)) or 1
+    progress = min(100.0, received * 100.0 / total)
+    TorrentJob.objects.filter(pk=job.pk, status__in=DELIVERABLE).update(
+        status=TorrentJob.TRANSFERRING, transfer_progress=progress, updated_at=timezone.now(),
+    )
+    return JsonResponse({'ok': True, 'transfer_progress': progress})
+
+
+@device_api
+def device_done(request, pk):
+    """Every file reached the device: drop the torrent, its data, and its Fileshare copies."""
+    with transaction.atomic():
+        job = get_object_or_404(
+            TorrentJob.objects.select_for_update().select_related('source_file', 'delivery_file'),
+            pk=pk, owner=request.device_user,
+        )
+        if job.status not in DELIVERABLE:
+            return _error('not_ready', 409)
+        delivered = sum(item['size'] for item in job_files(job, limit=None))
+        name = job.name
+        delete_torrent_job(job, remove_fileshare=True)
+        device = request.device
+        device.delivered_count += 1
+        device.delivered_bytes += delivered
+        device.save(update_fields=['delivered_count', 'delivered_bytes'])
+    return JsonResponse({'ok': True, 'deleted': pk, 'name': name})

@@ -128,6 +128,21 @@ def next_job():
     return min(heads.values(), key=lambda job: (job.created_at, job.pk), default=None)
 
 
+def display_name(text):
+    """Filesystem name -> real Unicode.
+
+    libtorrent writes UTF-8 names, but when the process runs without a UTF-8 locale (Passenger
+    on cPanel) Python decodes them as surrogate escapes, which crash URL building and headers.
+    Identity under a UTF-8 locale.
+    """
+    return os.fsencode(str(text)).decode('utf-8', 'replace')
+
+
+def _filesystem_name(text):
+    """Unicode name from a URL -> the string Python needs to open that UTF-8 file."""
+    return os.fsdecode(text.encode('utf-8'))
+
+
 def _iter_job_files(directory):
     for source in sorted(directory.rglob('*')):
         if source.is_symlink() or not source.is_file():
@@ -152,7 +167,11 @@ def job_files(job, limit=MAX_LISTED_FILES):
             return []
         files = []
         for resolved, relative in _iter_job_files(directory):
-            files.append({'path': relative, 'name': resolved.name, 'size': resolved.stat().st_size})
+            files.append({
+                'path': display_name(relative),
+                'name': display_name(resolved.name),
+                'size': resolved.stat().st_size,
+            })
             if len(files) >= limit:
                 break
         return files
@@ -165,7 +184,7 @@ def resolve_job_file(job, relative):
     if not relative or len(relative) > 1024 or '\x00' in relative or relative.startswith(('/', '\\')):
         raise ValueError('Invalid file path')
     directory = job_directory(job)
-    candidate = directory / relative
+    candidate = directory / _filesystem_name(relative)
     if candidate.is_symlink():
         raise ValueError('Invalid file path')
     resolved = candidate.resolve()

@@ -153,8 +153,10 @@ def _owned_torrent_file(request, pk):
 @login_required(login_url=reverse_lazy('auth:login'))
 @require_http_methods(['GET', 'HEAD'])
 def torrent_file_download(request, pk):
+    from .torrent_services import display_name
+
     job, path, relative = _owned_torrent_file(request, pk)
-    return download_response(request, path, ascii_filename(path.name))
+    return download_response(request, path, ascii_filename(display_name(path.name)))
 
 
 def _owned_torrent_media(request, pk):
@@ -168,11 +170,13 @@ def _owned_torrent_media(request, pk):
 @login_required(login_url=reverse_lazy('auth:login'))
 @require_http_methods(['GET', 'HEAD'])
 def torrent_media_play(request, pk):
+    from .torrent_services import display_name
+
     job, path, relative, media = _owned_torrent_media(request, pk)
     query = _file_query(relative)
     return _media_page(
         request,
-        filename=path.name,
+        filename=display_name(path.name),
         size=path.stat().st_size,
         media=media,
         stream_url={'url': f"{reverse('polls:torrent_media_stream', args=[job.pk])}?{query}", 'path': path},
@@ -186,7 +190,11 @@ def torrent_media_play(request, pk):
 @require_http_methods(['GET', 'HEAD'])
 def torrent_media_stream(request, pk):
     job, path, relative, media = _owned_torrent_media(request, pk)
-    return media_response(request, lambda: path.open('rb'), path.stat().st_size, media['content_type'], path.name)
+    from .torrent_services import display_name
+
+    return media_response(
+        request, lambda: path.open('rb'), path.stat().st_size, media['content_type'], display_name(path.name),
+    )
 
 
 @login_required(login_url=reverse_lazy('auth:login'))

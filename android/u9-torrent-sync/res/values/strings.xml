@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">u9 Torrent Sync</string>
+    <string name="intro">Войдите под учётной записью u9.by. Каждую минуту приложение проверяет готовые торренты, по очереди скачивает их файлы в папку Download/u9-torrents и сообщает u9.by, что торрент перекачан — после этого сервер удаляет его и начинает следующий.</string>
+    <string name="server">Адрес сервера</string>
+    <string name="username">Логин</string>
+    <string name="password">Пароль</string>
+    <string name="unmetered_only">Скачивать только по Wi-Fi (безлимитной сети)</string>
+    <string name="sign_in">Войти и запустить</string>
+    <string name="signing_in">Проверяем логин…</string>
+    <string name="sync_now">Проверить сейчас</string>
+    <string name="sign_out">Выйти</string>
+    <string name="battery">Не ограничивать работу в фоне</string>
+    <string name="signed_in_as">Вход выполнен: %1$s</string>
+    <string name="channel_name">Синхронизация торрентов</string>
+    <string name="error_fields">Заполните адрес сервера, логин и пароль.</string>
+    <string name="error_https">Адрес сервера должен начинаться с https://</string>
+    <string name="error_credentials">Неверный логин или пароль.</string>
+    <string name="error_forbidden">Эта учётная запись не имеет доступа к торрентам.</string>
+    <string name="error_throttled">Слишком много неудачных попыток. Подождите 15 минут.</string>
+    <string name="error_network">Нет связи с сервером: %1$s</string>
+</resources>

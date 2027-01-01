@@ -13,9 +13,13 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import services
 from .media_views import torrent_file_entries
-from .models import TorrentJob
+from django.utils import timezone
+
+from .models import TorrentDevice, TorrentJob
 from .torrent_services import (
     DELIVERY_TTL,
+    DEVICE_ACTIVE_WINDOW,
+    release_stale_transfers,
     MAX_PENDING_PER_USER,
     MAX_TORRENT_BYTES,
     TORRENT_SOURCE_NAMESPACE,
@@ -24,6 +28,9 @@ from .torrent_services import (
     release_legacy_archive,
     reorder_queue,
 )
+
+
+ANDROID_APK_URL = '/assets/u9-torrent-sync.apk'
 
 
 def is_customer(user):
@@ -50,7 +57,9 @@ def _status_text(job):
     if job.status == TorrentJob.READY:
         return 'Скачано на сервер — файлы можно скачать по одному'
     if job.status == TorrentJob.TRANSFERRING:
-        return 'Подготовка файлов'
+        if job.delivery_file_id:
+            return 'Подготовка файлов'
+        return f'Перекачивается на телефон — {job.transfer_progress:.0f}%'
     if job.status == TorrentJob.FAILED:
         return 'Ошибка загрузки'
     if job.status == TorrentJob.DELETING:
@@ -109,6 +118,11 @@ def torrent_page(request):
     except Exception:
         engine_ready = False
 
+    release_stale_transfers()
+    device = TorrentDevice.objects.filter(owner=request.user).first()
+    device_active = bool(
+        device and device.last_seen_at and device.last_seen_at >= timezone.now() - DEVICE_ACTIVE_WINDOW
+    )
     jobs = [release_legacy_archive(job) for job in _jobs_for(request.user)]
     for job in jobs:
         job.status_text = _status_text(job)
@@ -125,6 +139,9 @@ def torrent_page(request):
         'status_url': reverse('polls:torrent_status'),
         'upload_url': reverse('polls:torrent_upload'),
         'queue_download_hours': int(DELIVERY_TTL.total_seconds() // 3600),
+        'device': device,
+        'device_active': device_active,
+        'android_apk_url': ANDROID_APK_URL,
     })
 
 

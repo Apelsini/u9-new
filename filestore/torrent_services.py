@@ -1,3 +1,4 @@
+import json
 import mimetypes
 import os
 import shutil
@@ -12,7 +13,7 @@ from django.db.models import Max
 from django.utils import timezone
 
 from . import services
-from .models import StoredFile, TorrentJob
+from .models import StoredFile, TorrentDevice, TorrentJob
 from .translit import ascii_filename
 
 
@@ -32,6 +33,9 @@ DISK_QUOTA_BYTES = getattr(settings, 'TORRENT_DISK_QUOTA_BYTES', 10 * 1000 ** 3)
 DISK_USAGE_ROOT = getattr(settings, 'TORRENT_DISK_USAGE_ROOT', None)
 DISK_USAGE_CACHE_SECONDS = 120
 FILESHARE_MARKER = '.fileshare-published'
+# The Android sync app polls every minute; after this long without a check-in it counts as offline
+# and the queue no longer waits for it.
+DEVICE_ACTIVE_WINDOW = timedelta(minutes=10)
 LOW_SPACE_MESSAGE = (
     'На сервере осталось мало места (свободно {free}, для закачки нужно ещё {needed}), '
     'поэтому скачивание поставлено на паузу. Освободите место и снимите закачку с паузы для продолжения.'
@@ -117,9 +121,30 @@ def worker_lock_path():
     return root / '.torrent-worker.lock'
 
 
+def active_device_owner_ids(now=None):
+    """Users whose Android sync app checked in recently."""
+    now = now or timezone.now()
+    return set(TorrentDevice.objects.filter(
+        last_seen_at__gte=now - DEVICE_ACTIVE_WINDOW,
+    ).values_list('owner_id', flat=True))
+
+
+def device_held_owner_ids(now=None):
+    """Users whose next torrent waits until the sync app has taken the finished one."""
+    active = active_device_owner_ids(now)
+    if not active:
+        return set()
+    return set(TorrentJob.objects.filter(
+        owner_id__in=active,
+        status__in=[TorrentJob.READY, TorrentJob.TRANSFERRING],
+    ).values_list('owner_id', flat=True))
+
+
 def next_job():
     """Select the oldest queued head item across users, respecting each local order."""
-    candidates = TorrentJob.objects.filter(status=TorrentJob.QUEUED).select_related(
+    candidates = TorrentJob.objects.filter(status=TorrentJob.QUEUED).exclude(
+        owner_id__in=device_held_owner_ids(),
+    ).select_related(
         'owner', 'source_file',
     ).order_by('owner_id', 'position', 'created_at')
     heads = {}
@@ -172,7 +197,7 @@ def job_files(job, limit=MAX_LISTED_FILES):
                 'name': display_name(resolved.name),
                 'size': resolved.stat().st_size,
             })
-            if len(files) >= limit:
+            if limit is not None and len(files) >= limit:
                 break
         return files
     except (OSError, ValueError):
@@ -236,7 +261,7 @@ def publish_to_fileshare(job):
     folder_name = services.user_folder_name(job.owner.username)
     folder = services.storage_root() / folder_name
     folder.mkdir(parents=True, exist_ok=True)
-    published = 0
+    published_ids = []
     for resolved, _relative in _iter_job_files(directory):
         name = ascii_filename(resolved.name)
         disk_name = f'{uuid.uuid4().hex[:12]}-{name}'
@@ -261,9 +286,47 @@ def publish_to_fileshare(job):
             expires_at=now + services.ttl(),
         )
         services.create_share_link(stored)
-        published += 1
-    marker.write_text(str(published))
-    return published
+        published_ids.append(stored.pk)
+    marker.write_text(json.dumps({'count': len(published_ids), 'ids': published_ids}))
+    return len(published_ids)
+
+
+def _published_ids(directory):
+    try:
+        data = json.loads((directory / FILESHARE_MARKER).read_text())
+    except (OSError, ValueError):
+        return []
+    # Markers written by older versions hold only the file count.
+    if not isinstance(data, dict):
+        return []
+    return [pk for pk in data.get('ids', []) if isinstance(pk, int)]
+
+
+def fileshare_copies(job):
+    """Fileshare entries published from this job: recorded IDs plus hard links to the same data."""
+    directory = job_directory(job)
+    copies = {}
+    ids = _published_ids(directory)
+    owned = StoredFile.objects.filter(owner_id=job.owner_id, namespace=StoredFile.NAMESPACE_FILESHARE)
+    for stored in owned.filter(pk__in=ids):
+        copies[stored.pk] = stored
+    inodes = set()
+    if directory.is_dir():
+        for resolved, _relative in _iter_job_files(directory):
+            try:
+                stat = resolved.stat()
+            except OSError:
+                continue
+            inodes.add((stat.st_dev, stat.st_ino))
+    if inodes:
+        for stored in owned.exclude(pk__in=list(copies)):
+            try:
+                stat = services.stored_file_path(stored).stat()
+            except (OSError, ValueError):
+                continue
+            if (stat.st_dev, stat.st_ino) in inodes:
+                copies[stored.pk] = stored
+    return list(copies.values())
 
 
 def prepare_ready_files(job):
@@ -319,24 +382,38 @@ def purge_expired_jobs(now=None):
     now = now or timezone.now()
     removed = 0
     for job in TorrentJob.objects.filter(
-        status=TorrentJob.READY, expires_at__isnull=False, expires_at__lte=now,
+        status__in=[TorrentJob.READY, TorrentJob.TRANSFERRING], expires_at__isnull=False, expires_at__lte=now,
     ).select_related('source_file', 'delivery_file'):
         delete_torrent_job(job)
         removed += 1
     return removed
 
 
-def delete_torrent_job(job):
-    """Remove the queue record, source .torrent, shared archive, and downloaded data."""
+def delete_torrent_job(job, remove_fileshare=False):
+    """Remove the queue record, source .torrent, shared archive, and downloaded data.
+
+    With ``remove_fileshare`` the Fileshare entries published from this torrent go too.
+    """
     source_file = job.source_file if job.source_file_id else None
     delivery_file = job.delivery_file if job.delivery_file_id else None
     directory = job_directory(job)
+    shared = fileshare_copies(job) if remove_fileshare else []
     job.delete()
+    for stored in shared:
+        services.delete_stored_file(stored)
     if delivery_file is not None:
         services.delete_stored_file(delivery_file)
     if source_file is not None:
         services.delete_stored_file(source_file)
     shutil.rmtree(directory, ignore_errors=True)
+
+
+def release_stale_transfers(now=None):
+    """Return jobs to "ready" when the device that was taking them went offline."""
+    now = now or timezone.now()
+    return TorrentJob.objects.filter(status=TorrentJob.TRANSFERRING, delivery_file__isnull=True).exclude(
+        owner_id__in=active_device_owner_ids(now),
+    ).update(status=TorrentJob.READY, transfer_progress=0, updated_at=now)
 
 
 def clear_failed_job(job, error):

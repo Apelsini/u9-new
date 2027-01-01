@@ -1,0 +1,3 @@
+build/
+# Signing key: never commit. Back it up; updates must be signed with the same key.
+keystore/

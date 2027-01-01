@@ -1,3 +1,4 @@
+import os
 import shutil
 import tempfile
 from datetime import timedelta
@@ -358,7 +359,8 @@ class TorrentQueueTests(FileStoreTestCase):
 
         directory = job_directory(job)
         for relative, content in files.items():
-            target = directory / relative
+            # libtorrent writes UTF-8 names regardless of Python's filesystem encoding.
+            target = directory / os.fsdecode(relative.encode('utf-8'))
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
         return directory
@@ -430,6 +432,28 @@ class TorrentQueueTests(FileStoreTestCase):
             reverse('polls:torrent_media_stream', args=[job.pk]),
             {'path': 'media/trailer.mp4'},
         ).status_code, 404)
+
+    def test_ready_torrent_with_cyrillic_names_lists_and_downloads(self):
+        from .models import TorrentJob
+
+        job = self.create_job('film', status=TorrentJob.READY)
+        folder = 'Двенадцать свиданий до Рождества_2026_WEB-DLRip'
+        self.write_job_files(job, {
+            f'{folder}/{folder}.avi': b'avi-bytes',
+            f'{folder}/{folder}.srt': b'subs',
+        })
+
+        self.assertEqual(self.client.get(reverse('polls:torrent')).status_code, 200)
+        status = self.client.get(reverse('polls:torrent_status'))
+        self.assertEqual(status.status_code, 200)
+        files = status.json()['jobs'][0]['files']
+        self.assertEqual(sorted(f['name'] for f in files), [f'{folder}.avi', f'{folder}.srt'])
+
+        response = self.client.get(reverse('polls:torrent_file', args=[job.pk]), {'path': f'{folder}/{folder}.srt'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b''.join(response.streaming_content), b'subs')
+        player = self.client.get(reverse('polls:torrent_media_play', args=[job.pk]), {'path': f'{folder}/{folder}.avi'})
+        self.assertEqual(player.status_code, 200)
 
 
 class TorrentDiskSpaceTests(TorrentQueueTests):

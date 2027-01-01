@@ -19,9 +19,16 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-import numpy as np
 from django.conf import settings
 from PIL import Image, ImageOps
+
+# numpy ships with the optional Photo Restore requirements. polls/urls.py imports this module
+# for every request (and for every management command), so a missing package must only disable
+# this tool instead of breaking the whole site.
+try:
+    import numpy as np
+except ImportError:
+    np = None
 
 HF = 'https://huggingface.co'
 
@@ -118,6 +125,8 @@ def thread_count():
 
 
 def runtime_version():
+    if np is None:
+        return None
     try:
         import onnxruntime
     except ImportError:
@@ -205,13 +214,14 @@ def load_rgb(path):
 
 # --- colour space -----------------------------------------------------------------------------
 
-_RGB_TO_XYZ = np.array([
-    [0.4124564, 0.3575761, 0.1804375],
-    [0.2126729, 0.7151522, 0.0721750],
-    [0.0193339, 0.1191920, 0.9503041],
-], dtype=np.float32)
-_XYZ_TO_RGB = np.linalg.inv(_RGB_TO_XYZ).astype(np.float32)
-_WHITE = np.array([0.95047, 1.0, 1.08883], dtype=np.float32)
+if np is not None:
+    _RGB_TO_XYZ = np.array([
+        [0.4124564, 0.3575761, 0.1804375],
+        [0.2126729, 0.7151522, 0.0721750],
+        [0.0193339, 0.1191920, 0.9503041],
+    ], dtype=np.float32)
+    _XYZ_TO_RGB = np.linalg.inv(_RGB_TO_XYZ).astype(np.float32)
+    _WHITE = np.array([0.95047, 1.0, 1.08883], dtype=np.float32)
 _DELTA = 6.0 / 29.0
 
 
@@ -359,6 +369,8 @@ def run_pipeline(image, options, progress=lambda fraction: None, max_output_pixe
     stages = [key for key in ('colorize', 'denoise', 'upscale') if options[key]['enabled']]
     if not stages:
         raise ValueError('Enable at least one function.')
+    if np is None:
+        raise EngineUnavailable('NumPy is not installed on the server.')
     notes = []
     for index, key in enumerate(stages):
         def stage_progress(fraction, index=index):

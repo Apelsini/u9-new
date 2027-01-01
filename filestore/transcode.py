@@ -131,8 +131,9 @@ def conversion_response(request, path, kind, start_seconds=0.0):
     if kind == 'video':
         args += [
             '-map', '0:v:0', '-map', '0:a:0?',
-            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
-            '-vf', "scale='min(1280,iw)':-2",
+            # ultrafast keeps real-time playback possible on a CPU-limited shared host.
+            '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-crf', '25',
+            '-pix_fmt', 'yuv420p', '-vf', "scale='min(1280,iw)':-2",
             '-c:a', 'aac', '-b:a', '160k', '-ac', '2',
             '-threads', '2',
         ]

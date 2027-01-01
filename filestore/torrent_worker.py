@@ -16,6 +16,9 @@ from .torrent_services import (
     job_directory,
     low_space_message,
     next_job,
+    normalize_file_names,
+    prepare_all_ready_jobs,
+    publish_to_fileshare,
     worker_lock_path,
 )
 
@@ -263,6 +266,11 @@ def _process_job(session, libtorrent, job, poll_seconds):
                 )
                 handle = _remove_handle(session, handle)
                 expires_at = finish_download(current, download_directory)
+                try:
+                    normalize_file_names(download_directory)
+                    publish_to_fileshare(current)
+                except (OSError, ValueError):
+                    logger.exception('Could not rename or publish files of torrent job %s', current.pk)
                 TorrentJob.objects.filter(pk=current.pk).update(
                     status=TorrentJob.READY,
                     expires_at=expires_at,
@@ -298,6 +306,10 @@ def run_worker(poll_seconds=2, once=False, output=None):
         return False
 
     try:
+        try:
+            prepare_all_ready_jobs()
+        except Exception:
+            logger.exception('Could not prepare previously finished torrent jobs')
         session = _session(libtorrent)
         while True:
             job = _active_job()

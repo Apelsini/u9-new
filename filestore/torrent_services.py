@@ -1,6 +1,8 @@
+import mimetypes
 import os
 import shutil
 import time
+import uuid
 from datetime import timedelta
 from pathlib import Path
 
@@ -10,7 +12,8 @@ from django.db.models import Max
 from django.utils import timezone
 
 from . import services
-from .models import TorrentJob
+from .models import StoredFile, TorrentJob
+from .translit import ascii_filename
 
 
 TORRENT_SOURCE_NAMESPACE = 'torrent_source'
@@ -28,6 +31,7 @@ DISK_RESERVE_BYTES = getattr(settings, 'TORRENT_DISK_RESERVE_BYTES', 512 * 1024 
 DISK_QUOTA_BYTES = getattr(settings, 'TORRENT_DISK_QUOTA_BYTES', 10 * 1000 ** 3)
 DISK_USAGE_ROOT = getattr(settings, 'TORRENT_DISK_USAGE_ROOT', None)
 DISK_USAGE_CACHE_SECONDS = 120
+FILESHARE_MARKER = '.fileshare-published'
 LOW_SPACE_MESSAGE = (
     'На сервере осталось мало места (свободно {free}, для закачки нужно ещё {needed}), '
     'поэтому скачивание поставлено на паузу. Освободите место и снимите закачку с паузы для продолжения.'
@@ -42,7 +46,8 @@ def _format_gb(size):
 def _allocated_bytes(root):
     """Allocated size of a tree (sparse-aware), like ``du``; unreadable entries are skipped."""
     total = 0
-    stack = [str(root)]
+    linked = set()
+    stack = [os.fsencode(str(root))]
     while stack:
         try:
             entries = os.scandir(stack.pop())
@@ -55,6 +60,12 @@ def _allocated_bytes(root):
                         stack.append(entry.path)
                     else:
                         stat = entry.stat(follow_symlinks=False)
+                        # Torrent files are hard-linked into Fileshare; count the data once.
+                        if stat.st_nlink > 1:
+                            key = (stat.st_dev, stat.st_ino)
+                            if key in linked:
+                                continue
+                            linked.add(key)
                         total += getattr(stat, 'st_blocks', 0) * 512 or stat.st_size
                 except OSError:
                     continue
@@ -161,6 +172,98 @@ def resolve_job_file(job, relative):
     if directory not in resolved.parents or not resolved.is_file():
         raise ValueError('File not found')
     return resolved
+
+
+def _unique_name(parent, name):
+    candidate = name
+    stem, extension = os.path.splitext(name)
+    counter = 2
+    while os.path.lexists(os.path.join(parent, candidate)):
+        candidate = stem + b'_' + str(counter).encode() + extension
+        counter += 1
+    return candidate
+
+
+def normalize_file_names(directory):
+    """Rename every file and folder under ``directory`` to ASCII (transliterated, ``_`` for spaces).
+
+    Works on raw bytes so it succeeds even when Python runs with an ASCII filesystem encoding.
+    """
+    renamed = 0
+    root = os.fsencode(str(directory))
+    for parent, folders, files in os.walk(root, topdown=False):
+        for name in files + folders:
+            if name.startswith(b'.'):
+                continue
+            decoded = name.decode('utf-8', 'replace')
+            target = ascii_filename(decoded).encode('ascii')
+            if target == name:
+                continue
+            target = _unique_name(parent, target)
+            os.rename(os.path.join(parent, name), os.path.join(parent, target))
+            renamed += 1
+    return renamed
+
+
+def publish_to_fileshare(job):
+    """Show the downloaded files in the owner's Fileshare folder with short links and 48h expiry.
+
+    Files are hard-linked, so they take no extra disk space, and deleting one side keeps the other.
+    """
+    directory = job_directory(job)
+    marker = directory / FILESHARE_MARKER
+    if marker.exists() or not directory.is_dir():
+        return 0
+    folder_name = services.user_folder_name(job.owner.username)
+    folder = services.storage_root() / folder_name
+    folder.mkdir(parents=True, exist_ok=True)
+    published = 0
+    for resolved, _relative in _iter_job_files(directory):
+        name = ascii_filename(resolved.name)
+        disk_name = f'{uuid.uuid4().hex[:12]}-{name}'
+        destination = folder / disk_name
+        size = resolved.stat().st_size
+        try:
+            os.link(resolved, destination)
+        except OSError:
+            if low_space_message(size, max_age=0):
+                continue
+            shutil.copyfile(resolved, destination)
+        now = timezone.now()
+        stored = StoredFile.objects.create(
+            owner=job.owner,
+            namespace=StoredFile.NAMESPACE_FILESHARE,
+            original_name=name,
+            stored_name=f'{folder_name}/{disk_name}',
+            size=size,
+            content_type=(mimetypes.guess_type(name)[0] or 'application/octet-stream')[:128],
+            created_at=now,
+            auto_delete=True,
+            expires_at=now + services.ttl(),
+        )
+        services.create_share_link(stored)
+        published += 1
+    marker.write_text(str(published))
+    return published
+
+
+def prepare_ready_files(job):
+    """Rename to ASCII and publish to Fileshare; safe to repeat for jobs finished by older versions."""
+    directory = job_directory(job)
+    if not directory.is_dir() or (directory / FILESHARE_MARKER).exists():
+        return 0
+    normalize_file_names(directory)
+    return publish_to_fileshare(job)
+
+
+def prepare_all_ready_jobs():
+    done = 0
+    for job in TorrentJob.objects.filter(status=TorrentJob.READY).select_related('owner'):
+        try:
+            done += prepare_ready_files(job)
+        except (OSError, ValueError):
+            continue
+    return done
 
 
 def finish_download(job, download_directory):

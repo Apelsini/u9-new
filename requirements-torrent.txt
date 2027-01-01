@@ -2,3 +2,5 @@
 # so no system libtorrent-rasterbar package is needed. Kept separate from requirements.txt so a
 # failed install never blocks the rest of a deployment.
 libtorrent==2.1.3
+# Static ffmpeg build for playing AVI/MKV/WMV in the browser; cPanel hosts have no system ffmpeg.
+imageio-ffmpeg==0.6.0

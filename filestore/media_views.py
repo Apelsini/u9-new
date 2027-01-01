@@ -9,9 +9,10 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from . import services
-from .media import media_details, media_response
+from .media import download_response, media_details, media_response
 from .models import ShareLink, StoredFile, TorrentJob
 from .transcode import conversion_response, ffmpeg_path, parse_start, probe_duration
+from .translit import ascii_filename
 
 
 def _media_page(request, *, filename, size, media, stream_url, convert_url, download_url, back_url):
@@ -139,7 +140,13 @@ def _owned_torrent_file(request, pk):
     try:
         path = resolve_job_file(job, relative)
     except (OSError, ValueError) as exc:
-        raise Http404('File not found') from exc
+        # Links opened before the files were renamed still carry the original Cyrillic path.
+        renamed = '/'.join(ascii_filename(part) for part in relative.split('/') if part)
+        try:
+            path = resolve_job_file(job, renamed)
+        except (OSError, ValueError):
+            raise Http404('File not found') from exc
+        relative = renamed
     return job, path, relative
 
 
@@ -147,7 +154,7 @@ def _owned_torrent_file(request, pk):
 @require_http_methods(['GET', 'HEAD'])
 def torrent_file_download(request, pk):
     job, path, relative = _owned_torrent_file(request, pk)
-    return _attachment(path, path.name)
+    return download_response(request, path, ascii_filename(path.name))
 
 
 def _owned_torrent_media(request, pk):

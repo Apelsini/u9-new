@@ -9,8 +9,9 @@ from django.urls import reverse, reverse_lazy
 from django.views.decorators.http import require_POST, require_http_methods
 
 from . import services
-from .media import media_details
+from .media import download_response, media_details
 from .models import ShareLink, StoredFile, TorrentJob
+from .translit import ascii_filename
 
 
 def is_customer(user):
@@ -172,19 +173,12 @@ def fileshare_download(request, token):
     if not path.is_file():
         return render(request, 'filestore/fileshare_gone.html', {'reason': 'missing'}, status=404)
 
-    if request.method == 'GET':
+    # Resumed downloads send a Range header; count only the request that starts at byte 0.
+    if request.method == 'GET' and request.headers.get('Range', '') in ('', 'bytes=0-'):
         services.record_download(
             link,
             ip=services.client_ip(request),
             user_agent=request.META.get('HTTP_USER_AGENT', ''),
         )
 
-    response = FileResponse(
-        open(path, 'rb'),
-        as_attachment=True,
-        filename=stored.original_name,
-        content_type='application/octet-stream',
-    )
-    response['X-Content-Type-Options'] = 'nosniff'
-    response['Cache-Control'] = 'private, no-store'
-    return response
+    return download_response(request, path, ascii_filename(stored.original_name))

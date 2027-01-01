@@ -76,6 +76,20 @@ def _stream(opener, start, length):
 
 
 def media_response(request, opener, size, content_type, filename):
+    return _ranged_response(request, opener, size, content_type, filename, as_attachment=False)
+
+
+def download_response(request, path, filename):
+    """Stream a file as a resumable download (HTTP ranges) instead of one huge response body."""
+    response = _ranged_response(
+        request, lambda: path.open('rb'), path.stat().st_size, 'application/octet-stream', filename,
+        as_attachment=True,
+    )
+    del response['Content-Security-Policy']
+    return response
+
+
+def _ranged_response(request, opener, size, content_type, filename, as_attachment):
     status, start, end = _byte_range(request, size)
     if status == 416:
         response = HttpResponse(status=416)
@@ -94,7 +108,7 @@ def media_response(request, opener, size, content_type, filename):
         response['Accept-Ranges'] = 'bytes'
         if status == 206:
             response['Content-Range'] = f'bytes {start}-{end}/{size}'
-    response['Content-Disposition'] = content_disposition_header(False, filename)
+    response['Content-Disposition'] = content_disposition_header(as_attachment, filename)
     response['X-Content-Type-Options'] = 'nosniff'
     response['X-Frame-Options'] = 'SAMEORIGIN'
     response['Cache-Control'] = 'private, no-store'

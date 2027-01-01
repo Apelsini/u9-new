@@ -487,12 +487,17 @@ pre {
   display: none;
 }
 
+.tray__list > li {
+  flex: none;
+}
+
 .tray__item {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 0.36rem;
   padding: 0.34rem 0.52rem 0.3rem;
-  border-radius: 999px;
+  border-radius: 10px;
   color: var(--paper);
   text-decoration: none;
   font-weight: 700;
@@ -515,6 +520,8 @@ pre {
 }
 
 .tray__item.is-active {
+  gap: 0.4rem;
+  padding-inline: 0.8rem;
   background: var(--yellow);
   color: var(--ink);
   border-color: var(--paper-3);

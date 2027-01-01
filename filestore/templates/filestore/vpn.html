@@ -57,7 +57,7 @@
                 <label for="vpn-link">Connection link</label>
                 <div class="vpn-copy">
                     <input id="vpn-link" class="vpn-input" type="text" value="{{ link }}" readonly>
-                    <button class="btn btn--sm" type="button" data-copy="vpn-link">
+                    <button class="btn btn--sm" type="button" data-copy-target="vpn-link">
                         <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
                         <span>Copy</span>
                     </button>
@@ -68,7 +68,7 @@
                 <label for="vpn-feed">Subscription URL <span class="vpn-small">(keeps apps up to date when the key changes)</span></label>
                 <div class="vpn-copy">
                     <input id="vpn-feed" class="vpn-input" type="text" value="{{ feed_url }}" readonly>
-                    <button class="btn btn--sm" type="button" data-copy="vpn-feed">
+                    <button class="btn btn--sm" type="button" data-copy-target="vpn-feed">
                         <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
                         <span>Copy</span>
                     </button>
@@ -96,6 +96,7 @@
                 <li><strong>Android:</strong> install v2rayNG or Hiddify, tap &plus;, choose &ldquo;Import from QR code&rdquo;.</li>
                 <li><strong>iPhone / iPad:</strong> install Streisand or Hiddify, add a config from the QR code or the copied link.</li>
                 <li><strong>Windows:</strong> install v2rayN or Hiddify, then &ldquo;Import from clipboard&rdquo; with the copied link.</li>
+                <li><strong>Windows 7 / 8.1:</strong> the Xray core shipped with v2rayN needs Windows 10 and fails with &ldquo;InvalidApplication&rdquo;. Download <a href="https://github.com/XTLS/Xray-core/releases/download/{{ xray_version }}/Xray-win7-64.zip" rel="noopener" target="_blank">Xray-win7-64.zip</a> and replace <code>bin\xray\xray.exe</code> in the v2rayN folder with the one from the archive.</li>
                 <li><strong>macOS / Linux:</strong> Hiddify, or run Xray with the downloaded .json. It opens a SOCKS5 proxy on 127.0.0.1:10808 and HTTP on 127.0.0.1:10809.</li>
             </ul>
         </div>

@@ -1,10 +1,10 @@
 (function () {
     'use strict';
 
-    document.querySelectorAll('[data-copy]').forEach(function (button) {
+    document.querySelectorAll('[data-copy-target]').forEach(function (button) {
         var label = button.querySelector('span');
         button.addEventListener('click', function () {
-            var input = document.getElementById(button.getAttribute('data-copy'));
+            var input = document.getElementById(button.getAttribute('data-copy-target'));
             if (!input) return;
             var done = function () {
                 label.textContent = 'Copied';

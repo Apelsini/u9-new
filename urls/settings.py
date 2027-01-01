@@ -214,6 +214,12 @@ VPN_PATH = '/' + os.environ.get('VPN_PATH', 'vpn-tunnel').strip('/')
 VPN_PUBLIC_HOST = os.environ.get('VPN_PUBLIC_HOST', 'u9.by')
 VPN_PUBLIC_PORT = int(os.environ.get('VPN_PUBLIC_PORT', '443'))
 VPN_POLL_SECONDS = int(os.environ.get('VPN_POLL_SECONDS', '15'))
+# LiteSpeed ignores the .htaccess [P] proxy, so Django relays the tunnel. Each open download
+# stream holds one app process; keep this below LSAPI_CHILDREN so the site stays responsive.
+VPN_RELAY_MAX_STREAMS = int(os.environ.get('VPN_RELAY_MAX_STREAMS', '6'))
+# The app cannot see a client hang up while it waits on Xray, so a quiet stream is dropped
+# after this many seconds to free its process for the next connection.
+VPN_RELAY_IDLE_SECONDS = int(os.environ.get('VPN_RELAY_IDLE_SECONDS', '25'))
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/3.2/ref/settings/#default-auto-field

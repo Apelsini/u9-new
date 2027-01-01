@@ -38,6 +38,7 @@ def vpn_page(request):
         'worker_up': vpn_services.worker_alive() and status.get('running'),
         'stats': vpn_services.pool_stats() if request.user.is_superuser else None,
         'host': settings.VPN_PUBLIC_HOST,
+        'xray_version': settings.VPN_XRAY_VERSION,
     })
 
 

@@ -205,6 +205,16 @@ TRANSLATOR_MAX_ACTIVE_JOBS = int(os.environ.get('TRANSLATOR_MAX_ACTIVE_JOBS', '3
 # Development only: translate live text inside the web process instead of asking the worker.
 TRANSLATOR_INPROCESS = _env_flag('TRANSLATOR_INPROCESS', False)
 
+# VPN (Xray VLESS over XHTTP, run by one worker as the hosting user; Apache proxies the tunnel path).
+VPN_ENGINE_DIR = Path(os.environ.get('VPN_ENGINE_DIR', str(BASE_DIR / 'vpn_engine')))
+VPN_XRAY_VERSION = os.environ.get('VPN_XRAY_VERSION', 'v26.12.31')
+VPN_MAX_ACCOUNTS = int(os.environ.get('VPN_MAX_ACCOUNTS', '1000'))
+VPN_LOCAL_PORT = int(os.environ.get('VPN_LOCAL_PORT', '10443'))
+VPN_PATH = '/' + os.environ.get('VPN_PATH', 'vpn-tunnel').strip('/')
+VPN_PUBLIC_HOST = os.environ.get('VPN_PUBLIC_HOST', 'u9.by')
+VPN_PUBLIC_PORT = int(os.environ.get('VPN_PUBLIC_PORT', '443'))
+VPN_POLL_SECONDS = int(os.environ.get('VPN_POLL_SECONDS', '15'))
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/3.2/ref/settings/#default-auto-field
 

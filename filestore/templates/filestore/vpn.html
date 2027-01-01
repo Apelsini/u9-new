@@ -1,0 +1,118 @@
+{% extends 'polls/base.html' %}
+{% load static %}
+{% block Title %}VPN — U9{% endblock %}
+{% block Description %}A personal encrypted VPN tunnel through the U9 server for U9 customers.{% endblock %}
+
+{% block Body %}
+<section class="page-hero" style="--hero-img: url('{% static 'desk/img/tool-eraser.webp' %}');">
+    <div class="wrap page-hero__inner">
+        <span class="page-hero__icon" aria-hidden="true"><svg class="icon"><use href="#i-eraser"></use></svg></span>
+        <div>
+            <p class="kicker">Tool &middot; Privacy</p>
+            <h1>VPN</h1>
+            <p class="page-hero__lead">Your own encrypted tunnel through {{ host }}. It travels inside the site's normal HTTPS, so it works on networks that only let web traffic through. Scan the code with a VPN app and switch it on.</p>
+            <div class="page-hero__actions">
+                <span class="status-tag status-tag--live">Customers only &middot; Key #{{ account.slot }}</span>
+                <a class="btn" href="{% url 'polls:index' %}">
+                    <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg>
+                    Back to the desk
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+
+{% if not engine_ready or not worker_up %}
+<section class="paper-section paper-section--tight">
+    <div class="wrap">
+        <div class="note" role="status">
+            {% if not engine_ready %}The VPN engine is not installed on this server yet. Your key is ready and starts working once the administrator finishes the setup.{% else %}The VPN server is not running right now. Your key is ready and connects again as soon as it starts.{% endif %}
+        </div>
+    </div>
+</section>
+{% endif %}
+
+<section class="paper-section paper-section--dots" aria-label="Your VPN key">
+    <div class="wrap vpn-grid">
+        <div class="panel vpn-key">
+            <h2 class="panel__title"><svg class="icon" aria-hidden="true"><use href="#i-qr-code"></use></svg> Scan to connect</h2>
+            <div class="vpn-qr" role="img" aria-label="QR code with your personal VPN link">{{ qr_svg|safe }}</div>
+            <p class="vpn-small">Only scan it on your own devices. Anyone with this code can use your key.</p>
+        </div>
+
+        <div class="panel vpn-setup">
+            <h2 class="panel__title"><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg> Settings file</h2>
+            <div class="btn-row">
+                <a class="btn btn--red" href="{% url 'polls:vpn_config' %}">
+                    <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+                    Download config (.json)
+                </a>
+                <a class="btn" href="{% url 'polls:vpn_config' %}?format=txt">
+                    <svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg>
+                    Link as .txt
+                </a>
+            </div>
+
+            <div class="field vpn-field">
+                <label for="vpn-link">Connection link</label>
+                <div class="vpn-copy">
+                    <input id="vpn-link" class="vpn-input" type="text" value="{{ link }}" readonly>
+                    <button class="btn btn--sm" type="button" data-copy="vpn-link">
+                        <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                        <span>Copy</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="field vpn-field">
+                <label for="vpn-feed">Subscription URL <span class="vpn-small">(keeps apps up to date when the key changes)</span></label>
+                <div class="vpn-copy">
+                    <input id="vpn-feed" class="vpn-input" type="text" value="{{ feed_url }}" readonly>
+                    <button class="btn btn--sm" type="button" data-copy="vpn-feed">
+                        <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                        <span>Copy</span>
+                    </button>
+                </div>
+            </div>
+
+            <form method="post" action="{% url 'polls:vpn_rotate' %}" class="vpn-rotate"
+                  onsubmit="return confirm('Replace your VPN key? Devices using the old key will disconnect.');">
+                {% csrf_token %}
+                <button class="btn btn--ghost btn--sm" type="submit">
+                    <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg>
+                    Replace my key
+                </button>
+                <span class="vpn-small">Use this if the key was shared or a device was lost.</span>
+            </form>
+        </div>
+    </div>
+</section>
+
+<section class="paper-section">
+    <div class="wrap vpn-grid">
+        <div class="note">
+            <h2><svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg> How to connect</h2>
+            <ul>
+                <li><strong>Android:</strong> install v2rayNG or Hiddify, tap &plus;, choose &ldquo;Import from QR code&rdquo;.</li>
+                <li><strong>iPhone / iPad:</strong> install Streisand or Hiddify, add a config from the QR code or the copied link.</li>
+                <li><strong>Windows:</strong> install v2rayN or Hiddify, then &ldquo;Import from clipboard&rdquo; with the copied link.</li>
+                <li><strong>macOS / Linux:</strong> Hiddify, or run Xray with the downloaded .json. It opens a SOCKS5 proxy on 127.0.0.1:10808 and HTTP on 127.0.0.1:10809.</li>
+            </ul>
+        </div>
+        <div class="note">
+            <h2><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg> Good to know</h2>
+            <ul>
+                <li>The tunnel is VLESS over XHTTP with TLS, served by the site itself. No admin rights are needed on the server.</li>
+                <li>Web browsing, apps and messengers work. Sending mail (ports 25, 465, 587) and reaching private networks is blocked.</li>
+                <li>Your key is tied to your account. If Customer status ends, the key stops working until it is renewed.</li>
+            </ul>
+        </div>
+    </div>
+    {% if stats %}
+    <div class="wrap">
+        <p class="vpn-small vpn-stats">Admin: {{ stats.pool }} keys in the pool, {{ stats.reserved }} reserved for accounts, {{ stats.active }} active customer keys.</p>
+    </div>
+    {% endif %}
+</section>
+<script src="{% static 'desk/vpn.js' %}?v=20270101" defer></script>
+{% endblock %}

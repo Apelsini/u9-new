@@ -2,7 +2,7 @@ from django.urls import path
 from . import views
 from . import media as polls_media
 from filestore import views as filestore_views
-from filestore import photo_views, torrent_views, translator_views
+from filestore import photo_views, torrent_views, translator_views, vpn_views
 from filestore import media_views
 #limit class views
 from django.contrib.auth.decorators import login_required
@@ -17,6 +17,10 @@ urlpatterns = [
     path('tools/translator/upload/', view=translator_views.translator_upload, name='translator_upload'),
     path('tools/translator/status/', view=translator_views.translator_status, name='translator_status'),
     path('tools/translator/jobs/<int:pk>/delete/', view=translator_views.translator_delete, name='translator_delete'),
+    path('tools/vpn/', view=vpn_views.vpn_page, name='vpn'),
+    path('tools/vpn/config/', view=vpn_views.vpn_config, name='vpn_config'),
+    path('tools/vpn/rotate/', view=vpn_views.vpn_rotate, name='vpn_rotate'),
+    path('tools/vpn/feed/<str:token>/', view=vpn_views.vpn_feed, name='vpn_feed'),
     path('tools/restore/', view=photo_views.restore_page, name='restore'),
     path('tools/restore/upload/', view=photo_views.restore_upload, name='restore_upload'),
     path('tools/restore/<int:pk>/status/', view=photo_views.restore_status, name='restore_status'),

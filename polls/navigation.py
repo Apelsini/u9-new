@@ -273,22 +273,22 @@ TOOLS = [
         "icon": "eraser",
         "tone": "yellow",
         "size": "pad",
-        "status": "workshop",
-        "url_name": None,
+        "status": "live",
+        "url_name": "polls:vpn",
         "anchor": "",
-        "views": [],
+        "views": ["polls:vpn", "polls:vpn_config", "polls:vpn_rotate"],
         "image": "desk/img/tool-eraser.webp",
         "tilt": -0.6,
         "tape": -2,
         "tagline": "Rub out the wrong eyes.",
         "description": (
-            "A small, honest VPN switch for your browser and API calls: one "
-            "click to erase your trail."
+            "A personal encrypted tunnel through u9.by: scan one QR code and "
+            "your phone or computer browses through the U9 server."
         ),
         "features": [
-            "One-click connect and disconnect",
-            "Server list with live ping",
-            "Kill switch when the tunnel drops",
+            "A personal key for every account",
+            "Works in v2rayN, v2rayNG, Hiddify and Streisand",
+            "Rides on the site's own HTTPS, no extra ports",
         ],
         "mock": "polls/tools/_mock_vpn.html",
     },

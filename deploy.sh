@@ -29,7 +29,7 @@ rsync -a --delete \
   --exclude 'secrets.json' --exclude 'usrhash.py' --exclude 'iptocc_cache' \
   --exclude 'stderr.log' --exclude 'db.sqlite3' --exclude 'notify.txt' \
   --exclude 'cronlog.txt' --exclude 'locationsrobot.txt' --exclude 'tmp' \
-  --exclude 'file_storage' --exclude 'photo_models' --exclude 'translator_models' \
+  --exclude 'file_storage' --exclude 'photo_models' --exclude 'translator_models' --exclude 'vpn_engine' \
   "$SOURCE" "$DEPLOYPATH"
 
 step "Updating public assets and directories"
@@ -67,8 +67,18 @@ else
 fi
 chmod +x "$DEPLOYPATH/translator_worker.sh"
 
+step "Installing the VPN engine (optional)"
+"$VIRTUALENV/bin/python" "$DEPLOYPATH/manage.py" download_vpn_engine \
+  || printf 'Xray could not be downloaded; VPN keys stay reserved but cannot connect.\n' >&2
+chmod +x "$DEPLOYPATH/vpn_worker.sh"
+
 step "Applying database migrations"
 "$VIRTUALENV/bin/python" "$DEPLOYPATH/manage.py" migrate --noinput
+
+step "Reserving VPN keys and installing the tunnel rule"
+"$VIRTUALENV/bin/python" "$DEPLOYPATH/manage.py" vpn_sync
+"$VIRTUALENV/bin/python" "$DEPLOYPATH/manage.py" vpn_install_htaccess \
+  || printf 'Could not update public_html/.htaccess for the VPN.\n' >&2
 
 step "Collecting static files"
 "$VIRTUALENV/bin/python" "$DEPLOYPATH/manage.py" collectstatic --noinput
@@ -93,5 +103,11 @@ pkill -f "manage.py run_translator_worker" || true
 sleep 2
 nohup "$DEPLOYPATH/translator_worker.sh" >/dev/null 2>&1 &
 printf 'Worker log: %s/tmp/translator_worker.log\n' "$DEPLOYPATH"
+
+step "Restarting the VPN worker"
+pkill -f "manage.py run_vpn_worker" || true
+sleep 3
+nohup "$DEPLOYPATH/vpn_worker.sh" >/dev/null 2>&1 &
+printf 'Worker log: %s/tmp/vpn_worker.log  (check with: manage.py vpn_check)\n' "$DEPLOYPATH"
 
 printf '\nDeployment finished.\n'

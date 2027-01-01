@@ -214,3 +214,27 @@ class TranslationJob(models.Model):
     @property
     def is_busy(self):
         return self.status in (self.QUEUED, self.RUNNING)
+
+
+def _vpn_feed_token():
+    import secrets
+    return secrets.token_urlsafe(32)
+
+
+class VpnAccount(models.Model):
+    """One VPN tunnel key. Slot N is reserved for the user with ID N; only customers can connect."""
+
+    slot = models.PositiveIntegerField(primary_key=True)
+    user = models.OneToOneField(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name='vpn_account',
+    )
+    key = models.UUIDField(default=uuid.uuid4, unique=True)
+    feed_token = models.CharField(max_length=64, unique=True, default=_vpn_feed_token)
+    created_at = models.DateTimeField(default=timezone.now)
+    rotated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['slot']
+
+    def __str__(self):
+        return f'VPN slot {self.slot} ({self.user or "free"})'

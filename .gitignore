@@ -31,3 +31,4 @@ tmp/
 # Photo Restore ONNX models (~300 MB), fetched by `manage.py download_photo_models`.
 photo_models/
 translator_models/
+vpn_engine/

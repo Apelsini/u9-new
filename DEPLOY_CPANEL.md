@@ -167,6 +167,35 @@ in place, including restrictions against private and link-local destinations. Th
 on port 6881 for peer connections; inbound access improves peer reachability but is not required
 for every torrent.
 
+### 2.4.2 VPN tunnel (no root needed)
+
+`/tools/vpn/` gives every customer (a user with customer access, `is_staff`) a personal VPN key.
+The hosting plan has no root, so there is no kernel VPN (WireGuard/OpenVPN). Instead an unprivileged
+[Xray](https://github.com/XTLS/Xray-core) process listens on `127.0.0.1:10443` and speaks VLESS over
+XHTTP. Apache forwards `https://u9.by/vpn-tunnel` to it, so the tunnel uses the site's own TLS
+certificate on port 443 and looks like ordinary HTTPS traffic.
+
+- `deploy.sh` downloads the Xray binary into `vpn_engine/` (`manage.py download_vpn_engine`),
+  pre-creates the key pool (`manage.py vpn_sync`, `VPN_MAX_ACCOUNTS`, default 1000, always
+  at least the highest user ID) and adds the forwarding rule to `public_html/.htaccess`
+  (`manage.py vpn_install_htaccess`). It needs `mod_proxy` + `mod_proxy_http`, which cPanel
+  (EasyApache) enables by default.
+- Slot N is reserved for the user with ID N; new users are linked to their slot on signup.
+  Reserved keys of non-customers are never written into the server config, so Xray rejects them.
+  Granting or removing customer access takes effect within `VPN_POLL_SECONDS` (15 s).
+- Keep the worker alive with a second cron job (every minute):
+
+```bash
+* * * * * /home/uby/website4/vpn_worker.sh
+```
+
+Check it with `manage.py vpn_check` (add `--tunnel` to open a real connection through
+`https://u9.by/vpn-tunnel` with the first active key). The log is
+`/home/uby/website4/tmp/vpn_worker.log`. The server config blocks private/local networks and
+outbound SMTP ports (25, 465, 587) to prevent abuse. Clients: v2rayN (Windows), v2rayNG
+(Android), Streisand/V2Box (iOS/macOS), Nekoray or the `xray` binary (Linux); the page offers a
+`vless://` link, a QR code, a subscription URL and a full JSON config.
+
 ### 2.5 Prepare directories, database and static files
 
 ```bash

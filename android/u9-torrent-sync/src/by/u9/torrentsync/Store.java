@@ -29,6 +29,7 @@ final class Store {
     private static final String KEY_PASSWORD = "password_enc";
     private static final String KEY_UNMETERED = "unmetered_only";
     private static final String KEY_TARGET_TREE = "target_tree";
+    private static final String KEY_TARGET_PATH = "target_path";
     private static final String DONE_PREFIX = "done_";
 
     private final SharedPreferences prefs;
@@ -65,7 +66,19 @@ final class Store {
     void setTargetTree(String uri) {
         SharedPreferences.Editor editor = prefs.edit();
         if (uri == null) editor.remove(KEY_TARGET_TREE);
-        else editor.putString(KEY_TARGET_TREE, uri);
+        else editor.putString(KEY_TARGET_TREE, uri).remove(KEY_TARGET_PATH);
+        editor.apply();
+    }
+
+    /** Folder picked without the system folder chooser, as {@code <volume>:<path>} (for example {@code primary:Movies/Torrents}). */
+    String targetPath() {
+        return prefs.getString(KEY_TARGET_PATH, null);
+    }
+
+    void setTargetPath(String path) {
+        SharedPreferences.Editor editor = prefs.edit();
+        if (path == null) editor.remove(KEY_TARGET_PATH);
+        else editor.putString(KEY_TARGET_PATH, path).remove(KEY_TARGET_TREE);
         editor.apply();
     }
 

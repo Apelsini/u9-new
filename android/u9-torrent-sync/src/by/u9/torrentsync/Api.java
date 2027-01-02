@@ -105,6 +105,7 @@ final class Api {
         connection.setReadTimeout(60_000);
         connection.setRequestProperty("Authorization", authorization);
         connection.setRequestProperty("Accept", "application/json, */*");
+        connection.setRequestProperty("Accept-Encoding", "identity");
         connection.setRequestProperty("User-Agent", "u9-torrent-sync/" + BuildInfo.VERSION_NAME);
         if (rangeStart > 0) connection.setRequestProperty("Range", "bytes=" + rangeStart + "-");
         return connection;

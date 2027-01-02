@@ -2,6 +2,7 @@ package by.u9.torrentsync;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.UriPermission;
@@ -12,6 +13,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.view.View;
 import android.widget.Button;
@@ -45,6 +47,7 @@ public final class MainActivity extends Activity {
     private String shownLog = "";
 
     private static final int REQUEST_FOLDER = 2;
+    private static final int REQUEST_RESERVE_FILE = 3;
     private static final long LOG_REFRESH_MS = 1_000;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable logRefresher = new Runnable() {
@@ -146,14 +149,115 @@ public final class MainActivity extends Activity {
         try {
             startActivityForResult(intent, REQUEST_FOLDER);
         } catch (Exception e) {
-            EventLog.add("Не удалось открыть выбор папки: " + e.getMessage());
-            Toast.makeText(this, "На устройстве нет приложения для выбора папки.", Toast.LENGTH_LONG).show();
+            EventLog.add("Стандартный выбор папки недоступен: " + e.getMessage());
+            showFallbackChooser();
+        }
+    }
+
+    /** Devices without a folder chooser: find the folder from a saved placeholder file, or take a typed path. */
+    private void showFallbackChooser() {
+        new AlertDialog.Builder(this)
+                .setTitle("Выбор папки")
+                .setMessage("На устройстве нет приложения для выбора папки. Можно указать папку другим способом.")
+                .setPositiveButton("Сохранить reserve.txt в нужной папке", (d, w) -> saveReserveFile())
+                .setNeutralButton("Ввести путь", (d, w) -> askPath())
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
+    private void saveReserveFile() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TITLE, "reserve.txt");
+        try {
+            startActivityForResult(intent, REQUEST_RESERVE_FILE);
+        } catch (Exception e) {
+            EventLog.add("Сохранение файла тоже недоступно: " + e.getMessage());
+            Toast.makeText(this, "Нет и окна сохранения файла. Введите путь вручную.", Toast.LENGTH_LONG).show();
+            askPath();
+        }
+    }
+
+    private void askPath() {
+        EditText input = new EditText(this);
+        input.setHint("Movies/Torrents или /storage/emulated/0/Movies");
+        input.setSingleLine(true);
+        new AlertDialog.Builder(this)
+                .setTitle("Путь к папке")
+                .setMessage("Папка во внутренней памяти; если её нет, она будет создана.")
+                .setView(input)
+                .setPositiveButton("Готово", (d, w) -> {
+                    String path = PathTarget.fromTypedText(input.getText().toString());
+                    if (path == null) {
+                        Toast.makeText(this, "Не удалось понять путь. Пример: Movies/Torrents", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    applyPathTarget(path);
+                })
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
+    private void onReserveFileSaved(Uri saved) {
+        String path = PathTarget.fromSavedFile(getContentResolver(), saved);
+        removePlaceholder(saved);
+        if (path == null) {
+            EventLog.add("Не удалось определить папку по сохранённому файлу: " + saved);
+            Toast.makeText(this, "Не удалось определить папку по файлу. Введите путь вручную.", Toast.LENGTH_LONG).show();
+            askPath();
+            return;
+        }
+        applyPathTarget(path);
+    }
+
+    private void removePlaceholder(Uri saved) {
+        try {
+            if (!DocumentsContract.deleteDocument(getContentResolver(), saved)) getContentResolver().delete(saved, null, null);
+        } catch (Exception e) {
+            try {
+                getContentResolver().delete(saved, null, null);
+            } catch (Exception ignored) {
+                EventLog.add("Пустой файл reserve.txt можно удалить вручную.");
+            }
+        }
+    }
+
+    private void applyPathTarget(String path) {
+        String oldTree = store.targetTree();
+        if (oldTree != null) releaseGrant(Uri.parse(oldTree));
+        store.setTargetPath(path);
+        EventLog.add(getString(R.string.folder_picked, PathTarget.describe(path)));
+        requestRuntimePermissions();
+        if (PathTarget.needsAllFilesAccess()) requestAllFilesAccess();
+        renderFolder();
+    }
+
+    private void requestAllFilesAccess() {
+        Toast.makeText(this, "Разрешите приложению доступ ко всем файлам, иначе писать в эту папку нельзя.", Toast.LENGTH_LONG).show();
+        try {
+            startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+            } catch (Exception ignored) {
+                EventLog.add("Не удалось открыть настройки доступа к файлам: " + e.getMessage());
+            }
         }
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_RESERVE_FILE) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                onReserveFileSaved(data.getData());
+            } else {
+                EventLog.add("Сохранение reserve.txt отменено.");
+            }
+            return;
+        }
         if (requestCode != REQUEST_FOLDER) return;
         if (resultCode != RESULT_OK || data == null || data.getData() == null) {
             EventLog.add("Выбор папки отменён.");
@@ -182,6 +286,7 @@ public final class MainActivity extends Activity {
         String old = store.targetTree();
         if (old != null) releaseGrant(Uri.parse(old));
         store.setTargetTree(null);
+        store.setTargetPath(null);
         EventLog.add("Папка сброшена: файлы снова сохраняются в Download/" + SyncService.FOLDER);
         renderFolder();
     }
@@ -197,6 +302,13 @@ public final class MainActivity extends Activity {
 
     private void renderFolder() {
         String tree = store.targetTree();
+        String path = store.targetPath();
+        if (tree == null && path != null) {
+            String text = getString(R.string.folder_custom, PathTarget.describe(path));
+            targetFolder.setText(PathTarget.needsAllFilesAccess()
+                    ? text + "\nНужно разрешить «Доступ ко всем файлам» в настройках приложения." : text);
+            return;
+        }
         if (tree == null) {
             targetFolder.setText(R.string.folder_default);
             return;
@@ -303,7 +415,8 @@ public final class MainActivity extends Activity {
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             needed.add(Manifest.permission.POST_NOTIFICATIONS);
         }
-        if (Build.VERSION.SDK_INT < 29
+        boolean legacyWrite = Build.VERSION.SDK_INT < 29 || (Build.VERSION.SDK_INT < 30 && store.targetPath() != null);
+        if (legacyWrite
                 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             needed.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
         }

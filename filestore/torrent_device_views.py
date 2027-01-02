@@ -109,33 +109,65 @@ def device_ping(request):
     })
 
 
+FILES_PAGE_SIZE = 100
+
+
+def _file_entry(job, item):
+    return {
+        'name': display_name(item['name']),
+        'path': item['path'],
+        'size': item['size'],
+        'url': f"{reverse('polls:torrent_device_file', args=[job.pk])}?{urlencode({'path': item['path']})}",
+    }
+
+
 @device_api
 def device_jobs(request):
-    """Finished torrents waiting for the device, oldest first, with every file to fetch."""
+    """Finished torrents waiting for the device, oldest first.
+
+    By default every file is listed (older app versions rely on that). With ``?files=0`` only
+    the file count and total size are returned, and the device pages through ``files_url``.
+    """
     release_stale_transfers()
     user = request.device_user
+    with_files = request.GET.get('files', '1') != '0'
     jobs = []
     for job in TorrentJob.objects.filter(owner=user, status__in=DELIVERABLE).order_by('finished_at', 'pk'):
-        files = []
-        for item in job_files(job, limit=None):
-            files.append({
-                'name': display_name(item['name']),
-                'path': item['path'],
-                'size': item['size'],
-                'url': f"{reverse('polls:torrent_device_file', args=[job.pk])}?{urlencode({'path': item['path']})}",
-            })
-        jobs.append({
+        items = job_files(job, limit=None)
+        entry = {
             'id': job.pk,
             'name': job.name,
-            'total_bytes': sum(entry['size'] for entry in files),
-            'files': files,
+            'total_bytes': sum(item['size'] for item in items),
+            'file_count': len(items),
+            'files_url': reverse('polls:torrent_device_job_files', args=[job.pk]),
             'progress_url': reverse('polls:torrent_device_progress', args=[job.pk]),
             'done_url': reverse('polls:torrent_device_done', args=[job.pk]),
-        })
+        }
+        if with_files:
+            entry['files'] = [_file_entry(job, item) for item in items]
+        jobs.append(entry)
     pending = TorrentJob.objects.filter(
         owner=user, status__in=[TorrentJob.QUEUED, TorrentJob.PAUSED, TorrentJob.DOWNLOADING],
     ).count()
     return JsonResponse({'jobs': jobs, 'pending_on_server': pending, 'poll_seconds': POLL_SECONDS})
+
+
+@device_api
+def device_job_files(request, pk):
+    """One page of a torrent's files, in a stable order, so the device can queue them a few at a time."""
+    job = _deliverable_job(request, pk)
+    try:
+        offset = max(0, int(request.GET.get('offset', '0')))
+        limit = min(FILES_PAGE_SIZE, max(1, int(request.GET.get('limit', str(FILES_PAGE_SIZE)))))
+    except ValueError:
+        return _error('invalid_page', 400)
+    items = job_files(job, limit=None)
+    page = items[offset:offset + limit]
+    return JsonResponse({
+        'total': len(items),
+        'offset': offset,
+        'files': [_file_entry(job, item) for item in page],
+    })
 
 
 @device_api

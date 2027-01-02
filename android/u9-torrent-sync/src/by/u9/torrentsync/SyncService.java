@@ -198,9 +198,9 @@ public final class SyncService extends Service {
         for (int attempt = 0; attempt < delaysMs.length; attempt++) {
             if (delaysMs[attempt] > 0) Thread.sleep(delaysMs[attempt]);
             boolean lastAttempt = attempt == delaysMs.length - 1;
-            EventLog.add("GET " + Api.JOBS + " (попытка " + (attempt + 1) + " из " + delaysMs.length + ")");
+            EventLog.add("GET " + Api.JOBS + "?files=0 (попытка " + (attempt + 1) + " из " + delaysMs.length + ")");
             try {
-                JSONObject response = api.getJson(Api.JOBS);
+                JSONObject response = api.getJson(Api.JOBS + "?files=0");
                 EventLog.add("Ответ 200: готовых торрентов " + response.getJSONArray("jobs").length()
                         + ", на сервере ещё качается " + response.optInt("pending_on_server", 0));
                 return response;
@@ -218,25 +218,39 @@ public final class SyncService extends Service {
     private void processJob(Api api, JSONObject job) throws Exception {
         long jobId = job.getLong("id");
         String jobName = job.optString("name", "torrent-" + jobId);
-        JSONArray files = job.getJSONArray("files");
         long total = Math.max(1, job.optLong("total_bytes", 1));
-        EventLog.add("Торрент «" + jobName + "»: файлов " + files.length() + ", всего " + formatBytes(total));
+        JSONArray inlineFiles = job.optJSONArray("files");
+        int fileCount = job.optInt("file_count", inlineFiles == null ? 0 : inlineFiles.length());
+        EventLog.add("Торрент «" + jobName + "»: файлов " + fileCount + ", всего " + formatBytes(total)
+                + ". Качаю по одному файлу из очереди.");
         Set<String> done = store.doneFiles(jobId);
         long doneBytes = 0;
-        for (int i = 0; i < files.length(); i++) {
-            JSONObject file = files.getJSONObject(i);
-            if (done.contains(file.getString("path"))) doneBytes += file.getLong("size");
+        int index = 0;
+        int offset = 0;
+        while (true) {
+            JSONArray page = inlineFiles != null ? inlineFiles : fetchFilesPage(api, job, offset);
+            if (page.length() == 0) break;
+            for (int i = 0; i < page.length(); i++) {
+                JSONObject file = page.getJSONObject(i);
+                String path = file.getString("path");
+                long size = file.getLong("size");
+                index++;
+                if (done.contains(path)) {
+                    doneBytes += size;
+                    continue;
+                }
+                String label = jobName + " — файл " + index + " из " + fileCount;
+                File temp = downloadWithRetry(api, job, file, doneBytes, total, label);
+                publish(temp, jobName, path);
+                store.markFileDone(jobId, path);
+                doneBytes += size;
+                pause(300);
+            }
+            offset += page.length();
+            if (inlineFiles != null || offset >= fileCount) break;
         }
-        for (int i = 0; i < files.length(); i++) {
-            JSONObject file = files.getJSONObject(i);
-            String path = file.getString("path");
-            if (done.contains(path)) continue;
-            long size = file.getLong("size");
-            String label = jobName + " — файл " + (i + 1) + " из " + files.length();
-            File temp = downloadFile(api, job, file, doneBytes, total, label);
-            publish(temp, jobName, path);
-            store.markFileDone(jobId, path);
-            doneBytes += size;
+        if (index < fileCount) {
+            throw new IOException("получено файлов " + index + " из " + fileCount + ", торрент не закрываю");
         }
         try {
             api.getJson(job.getString("done_url"));
@@ -246,6 +260,60 @@ public final class SyncService extends Service {
         store.clearJob(jobId);
         deleteRecursively(new File(workDir(), String.valueOf(jobId)));
         report("Торрент «" + jobName + "» перекачан, сервер его удалил.", -1);
+    }
+
+    private JSONArray fetchFilesPage(Api api, JSONObject job, int offset) throws Exception {
+        String url = job.getString("files_url") + "?offset=" + offset + "&limit=50";
+        long[] delaysMs = {0, 3_000, 10_000, 30_000};
+        for (int attempt = 0; attempt < delaysMs.length; attempt++) {
+            if (delaysMs[attempt] > 0) Thread.sleep(delaysMs[attempt]);
+            boolean lastAttempt = attempt == delaysMs.length - 1;
+            try {
+                EventLog.add("GET список файлов, с позиции " + offset);
+                return api.getJson(url).getJSONArray("files");
+            } catch (Api.HttpError e) {
+                EventLog.add("Ответ сервера: HTTP " + e.code + (e.detail.isEmpty() ? "" : " — " + e.detail));
+                if (!e.isTransient() || lastAttempt) throw e;
+            } catch (IOException e) {
+                EventLog.add("Сетевая ошибка: " + describe(e));
+                if (lastAttempt) throw e;
+            }
+        }
+        throw new IOException("нет ответа");
+    }
+
+    /** One file at a time; a busy server or a proxy answering 413/5xx only delays this file, it is retried with growing pauses. */
+    private File downloadWithRetry(Api api, JSONObject job, JSONObject file, long doneBytes, long total, String label)
+            throws Exception {
+        long[] delaysMs = {0, 5_000, 15_000, 45_000, 90_000};
+        for (int attempt = 0; attempt < delaysMs.length; attempt++) {
+            if (delaysMs[attempt] > 0) {
+                EventLog.add("Повтор через " + delaysMs[attempt] / 1000 + " с: «" + file.getString("path") + "»");
+                Thread.sleep(delaysMs[attempt]);
+            }
+            boolean lastAttempt = attempt == delaysMs.length - 1;
+            try {
+                return downloadFile(api, job, file, doneBytes, total, label);
+            } catch (WaitingForUnmeteredNetwork e) {
+                throw e;
+            } catch (Api.HttpError e) {
+                EventLog.add("Файл «" + file.getString("path") + "»: HTTP " + e.code
+                        + (e.detail.isEmpty() ? "" : " — " + e.detail));
+                if (!e.isTransient() || lastAttempt) throw e;
+            } catch (IOException e) {
+                EventLog.add("Файл «" + file.getString("path") + "»: " + describe(e));
+                if (lastAttempt) throw e;
+            }
+        }
+        throw new IOException("нет ответа");
+    }
+
+    private static void pause(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private File downloadFile(Api api, JSONObject job, JSONObject file, long doneBytes, long total, String label)
@@ -329,7 +397,9 @@ public final class SyncService extends Service {
     /** Human readable destination: the picked folder, or Download/u9-torrents. */
     private String targetDescription() {
         String tree = store.targetTree();
-        return tree == null ? "Download/" + FOLDER : TreeWriter.describe(Uri.parse(tree));
+        if (tree != null) return TreeWriter.describe(Uri.parse(tree));
+        String path = store.targetPath();
+        return path != null ? PathTarget.describe(path) : "Download/" + FOLDER;
     }
 
     /** Moves a finished file into the picked folder, or into the public Download/u9-torrents/&lt;torrent&gt;/ folder. */
@@ -350,6 +420,30 @@ public final class SyncService extends Service {
             TreeWriter.copyInto(getContentResolver(), treeUri, torrentFolder, fileName, mimeType(fileName), temp);
             temp.delete();
             EventLog.add("Сохранён: " + TreeWriter.describe(treeUri) + "/" + torrentFolder + "/" + fileName);
+            return;
+        }
+
+        String targetPath = store.targetPath();
+        if (targetPath != null) {
+            if (PathTarget.needsAllFilesAccess()
+                    || (Build.VERSION.SDK_INT < 30
+                    && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED)) {
+                throw new IOException("нет доступа к памяти для папки «" + PathTarget.describe(targetPath)
+                        + "» — разрешите доступ к файлам в настройках приложения. Файл сохранён во временной папке приложения");
+            }
+            File directory = new File(PathTarget.directory(targetPath), torrentFolder);
+            if (!directory.isDirectory() && !directory.mkdirs()) {
+                throw new IOException("не удалось создать папку " + directory);
+            }
+            File target = uniqueFile(directory, fileName);
+            if (!temp.renameTo(target)) {
+                try (InputStream in = new FileInputStream(temp); OutputStream out = new FileOutputStream(target)) {
+                    copy(in, out);
+                }
+                temp.delete();
+            }
+            MediaScannerConnection.scanFile(this, new String[]{target.getAbsolutePath()}, null, null);
+            EventLog.add("Сохранён: " + target.getAbsolutePath());
             return;
         }
 

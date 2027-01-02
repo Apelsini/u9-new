@@ -1,7 +1,7 @@
 {% extends 'polls/base.html' %}
 {% load static %}
 {% block Title %}Translator — U9{% endblock %}
-{% block Description %}Translate English and Russian text as you type, and translate Word, Excel, PowerPoint and PDF documents while keeping their layout.{% endblock %}
+{% block Description %}Translate English and Russian text as you type, and translate Word, Excel, PowerPoint and PDF documents while keeping their layout, and open whole websites translated.{% endblock %}
 
 {% block Body %}
 <section class="page-hero" style="--hero-img: url('{% static 'desk/img/tool-stapler.webp' %}');">
@@ -10,7 +10,7 @@
         <div>
             <p class="kicker">Tool 08 &middot; Languages</p>
             <h1>Translator</h1>
-            <p class="page-hero__lead">English and Russian, both ways. Type or paste text and the translation follows you word by word. Upload a document and get the same file back, translated in place with its formatting kept. Everything runs on the U9 server.</p>
+            <p class="page-hero__lead">English and Russian, both ways. Type or paste text and the translation follows you word by word. Upload a document and get the same file back, translated in place with its formatting kept. Or open a whole website translated. Everything runs on the U9 server.</p>
             <div class="page-hero__actions">
                 <span class="status-tag status-tag--live">Customers only &middot; EN &harr; RU</span>
                 <a class="btn" href="{% url 'polls:index' %}">
@@ -48,6 +48,9 @@
             <button class="tr-tab" type="button" role="tab" id="tr-tab-documents" aria-controls="tr-panel-documents"
                     aria-selected="{% if active_tab == 'documents' %}true{% else %}false{% endif %}"
                     {% if active_tab != 'documents' %}tabindex="-1"{% endif %}>Documents</button>
+            <button class="tr-tab" type="button" role="tab" id="tr-tab-website" aria-controls="tr-panel-website"
+                    aria-selected="{% if active_tab == 'website' %}true{% else %}false{% endif %}"
+                    {% if active_tab != 'website' %}tabindex="-1"{% endif %}>Website</button>
         </div>
 
         <div class="panel tr-panel" role="tabpanel" id="tr-panel-text" aria-labelledby="tr-tab-text"{% if active_tab != 'text' %} hidden{% endif %}>
@@ -125,11 +128,43 @@
                 <ul class="tr-job-list" id="tr-jobs"></ul>
             </div>
         </div>
+
+        <div class="panel tr-panel" role="tabpanel" id="tr-panel-website" aria-labelledby="tr-tab-website"{% if active_tab != 'website' %} hidden{% endif %}>
+            <form class="tr-site" id="tr-site" method="get" action="{% url 'polls:translator_website' %}" target="_blank">
+                <label class="tr-col__label" for="tr-site-url">Website address</label>
+                <input class="tr-site__input" id="tr-site-url" type="text" name="url" required maxlength="2048"
+                       inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://example.com/page">
+                <fieldset class="tr-langs">
+                    <legend>Translate into</legend>
+                    <label class="tr-radio"><input type="radio" name="tl" value="ru" checked> Russian</label>
+                    <label class="tr-radio"><input type="radio" name="tl" value="en"> English</label>
+                </fieldset>
+                <label class="tr-check">
+                    <input type="checkbox" name="panel" value="1" id="tr-site-panel" checked>
+                    <span>Show translation panel on top</span>
+                </label>
+                <div class="tr-upload__actions">
+                    <button class="btn btn--red" type="submit">
+                        <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+                        Translate website
+                    </button>
+                    <p class="hint">The translated page opens in a new tab. Links on it stay translated as you browse.</p>
+                </div>
+                <div class="tr-site__link" id="tr-site-link-row" hidden>
+                    <label class="tr-col__label" for="tr-site-link">Link to the translated page</label>
+                    <div class="tr-site__row">
+                        <input class="tr-site__input tr-site__input--out" id="tr-site-link" type="text" readonly>
+                        <button class="btn btn--sm btn--ghost" type="button" id="tr-site-copy">Copy</button>
+                    </div>
+                </div>
+            </form>
+            <p class="hint">The page is fetched and translated by the U9 server, and the first {{ max_site_chars }} characters of its text are translated. Scripts of the translated site are switched off for your safety, so pages that draw their content with JavaScript may look empty, and forms on them do not send.</p>
+        </div>
     </div>
 </section>
 {{ jobs_json|json_script:"tr-jobs-data" }}
 {% endblock %}
 
 {% block Scripts %}
-<script src="{% static 'desk/translator.js' %}?v=20270101" defer></script>
+<script src="{% static 'desk/translator.js' %}?v=20270102" defer></script>
 {% endblock %}

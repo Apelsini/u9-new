@@ -1,0 +1,41 @@
+<u9-translate-bar style="all:initial!important;display:block!important;position:fixed!important;top:0!important;left:0!important;right:0!important;height:52px!important;z-index:2147483647!important;"><template shadowrootmode="open"><style>
+:host{all:initial;}
+*{box-sizing:border-box;}
+.bar{display:flex;align-items:center;gap:16px;height:52px;padding:0 12px 0 16px;background:#ffffff;color:#17141f;border-bottom:1px solid #e3ddd0;box-shadow:0 1px 3px rgba(23,20,31,.1);font:14px/1.4 "Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;}
+a{color:inherit;text-decoration:none;}
+.brand{display:flex;align-items:center;gap:8px;flex:none;}
+.brand svg{width:28px;height:28px;display:block;}
+.mark{font:900 20px/1 "Arial Black","Segoe UI",Arial,sans-serif;letter-spacing:.02em;}
+.mark b{color:#df3b2f;font-weight:900;}
+.name{font-size:16px;color:#5b5566;}
+.langs{color:#2b2538;white-space:nowrap;}
+.mode{position:relative;flex:none;}
+.mode summary{display:flex;align-items:center;gap:6px;list-style:none;cursor:pointer;padding:6px 12px;border:1px solid #cfc7b6;border-radius:6px;font-weight:600;color:#2b5bd7;user-select:none;}
+.mode summary::-webkit-details-marker{display:none;}
+.mode summary::after{content:"";width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid currentColor;}
+.mode summary:hover{background:#f4f1ea;}
+.mode summary:focus-visible,.menu a:focus-visible,.close:focus-visible,.brand:focus-visible{outline:2px solid #2b5bd7;outline-offset:2px;}
+.menu{position:absolute;top:calc(100% + 4px);left:0;min-width:220px;margin:0;padding:6px 0;list-style:none;background:#ffffff;border:1px solid #e3ddd0;border-radius:8px;box-shadow:0 6px 20px rgba(23,20,31,.18);}
+.menu a{display:flex;align-items:center;gap:10px;padding:8px 16px;}
+.menu a:hover{background:#f4f1ea;}
+.menu a[aria-current="page"]{color:#2b5bd7;font-weight:600;}
+.menu .tick{width:14px;flex:none;text-align:center;}
+.menu .sep{height:1px;margin:6px 0;background:#e3ddd0;}
+.note{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#5b5566;font-style:italic;}
+.spacer{flex:1 1 auto;}
+.close{flex:none;display:flex;align-items:center;justify-content:center;width:36px;height:36px;margin-left:auto;border-radius:50%;font-size:22px;line-height:1;color:#5b5566;}
+.close:hover{background:#f4f1ea;color:#17141f;}
+@media (max-width:640px){.name,.note{display:none;}.bar{gap:10px;padding-left:10px;}}
+@media (max-width:420px){.langs{display:none;}}
+</style><div class="bar" role="region" aria-label="U9 {{ text.name }}">
+<a class="brand" href="{{ home_url }}" title="u9.by"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#f3e7d0"/><rect x="3" y="3" width="58" height="58" rx="12" fill="none" stroke="#17141f" stroke-width="6"/><circle cx="21" cy="22" r="7" fill="none" stroke="#df3b2f" stroke-width="6"/><circle cx="21" cy="42" r="7" fill="none" stroke="#df3b2f" stroke-width="6"/><path d="M27 27 46 46M27 37 46 18" fill="none" stroke="#17141f" stroke-width="6" stroke-linecap="round"/></svg><span class="mark">U<b>9</b></span><span class="name">{{ text.name }}</span></a>
+<span class="langs">{{ source_name }} &rarr; {{ target_name }}</span>
+<details class="mode"><summary aria-label="{{ text.mode }}">{% if original %}{{ text.original }}{% else %}{{ text.translation }}{% endif %}</summary><ul class="menu">
+<li><a href="{{ translated_url }}"{% if not original %} aria-current="page"{% endif %}><span class="tick" aria-hidden="true">{% if not original %}&#10003;{% endif %}</span>{{ text.translation }}</a></li>
+<li><a href="{{ original_url }}"{% if original %} aria-current="page"{% endif %}><span class="tick" aria-hidden="true">{% if original %}&#10003;{% endif %}</span>{{ text.original }}</a></li>
+<li class="sep" role="separator"></li>
+<li><a href="{{ page_url }}"><span class="tick" aria-hidden="true">&#8599;</span>{{ text.open }}</a></li>
+</ul></details>
+{% if note %}<span class="note" role="status" title="{{ note }}">{{ note }}</span>{% else %}<span class="spacer"></span>{% endif %}
+<a class="close" href="{{ hide_url }}" title="{{ text.hide }}" aria-label="{{ text.hide }}">&times;</a>
+</div></template></u9-translate-bar>

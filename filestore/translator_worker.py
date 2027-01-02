@@ -28,7 +28,8 @@ HEARTBEAT_STALE_SECONDS = 60
 IDLE_UNLOAD_SECONDS = 600
 PURGE_INTERVAL_SECONDS = 600
 PROGRESS_INTERVAL_SECONDS = 2
-MAX_REQUEST_BYTES = 64 * 1024
+# Web page batches arrive as one JSON line: up to TRANSLATOR_SITE_MAX_CHARS characters of text.
+MAX_REQUEST_BYTES = 1024 * 1024
 
 _engine = None
 _engine_lock = threading.Lock()
@@ -80,6 +81,17 @@ class Heartbeat(threading.Thread):
         heartbeat_path().unlink(missing_ok=True)
 
 
+def _page_texts(texts):
+    """Validate a batch of web page texts against the same limits the web process applies."""
+    if not isinstance(texts, list) or not all(isinstance(text, str) for text in texts):
+        raise ValueError('Bad request.')
+    if len(texts) > translator_services.MAX_SITE_TEXTS:
+        raise ValueError('The page has too many texts.')
+    if sum(len(text) for text in texts) > translator_services.max_site_chars():
+        raise ValueError('The page text is too long.')
+    return texts
+
+
 class TextRequestHandler(socketserver.StreamRequestHandler):
     def handle(self):
         line = self.rfile.readline(MAX_REQUEST_BYTES + 1)
@@ -87,11 +99,14 @@ class TextRequestHandler(socketserver.StreamRequestHandler):
             if len(line) > MAX_REQUEST_BYTES:
                 raise ValueError('The text is too long.')
             request = json.loads(line.decode('utf-8'))
-            text = str(request.get('text', ''))[:translator_services.MAX_TEXT_CHARS]
             target = request.get('target')
             if target not in LANGUAGES:
                 raise ValueError('Unknown target language.')
-            answer = {'translation': self.server.engine.translate([text], target)[0]}
+            if 'texts' in request:
+                answer = {'translations': self.server.engine.translate(_page_texts(request['texts']), target)}
+            else:
+                text = str(request.get('text', ''))[:translator_services.MAX_TEXT_CHARS]
+                answer = {'translation': self.server.engine.translate([text], target)[0]}
         except EngineUnavailable as exc:
             answer = {'error': str(exc)}
         except (ValueError, UnicodeDecodeError) as exc:

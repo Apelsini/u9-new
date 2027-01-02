@@ -249,19 +249,21 @@ TOOLS = [
         "views": [
             "polls:translator", "polls:translator_text", "polls:translator_upload",
             "polls:translator_status", "polls:translator_delete",
+            "polls:translator_website",
         ],
         "image": "desk/img/tool-stapler.webp",
         "tilt": 0.7,
         "tape": 3,
         "tagline": "Staple pages together in two languages.",
         "description": (
-            "Translate text and whole documents, keeping the layout of the "
+            "Translate text, whole documents and websites, keeping the layout of the "
             "pages you feed it."
         ),
         "features": [
             "English and Russian, detected automatically",
             "Live text translation while you type",
             "Word, Excel, PowerPoint and PDF keep their layout",
+            "Websites open translated behind a shareable link",
         ],
         "mock": "polls/tools/_mock_translator.html",
     },

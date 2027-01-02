@@ -4815,6 +4815,75 @@ textarea::placeholder {
   font-weight: 700;
 }
 
+.tr-site {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.tr-site .tr-langs,
+.tr-site .tr-upload__actions {
+  margin-top: 0.4rem;
+}
+
+.tr-site__input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.75rem 1rem;
+  font: inherit;
+  font-size: 1.05rem;
+  color: var(--ink);
+  background: var(--input);
+  border: var(--border);
+  border-radius: 12px;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.tr-site__input:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.tr-site__input--out {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92rem;
+  background: var(--yellow-soft);
+  box-shadow: none;
+  border-width: 2px;
+}
+
+.tr-site__link {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+}
+
+.tr-site__link[hidden] {
+  display: none;
+}
+
+.tr-site__row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.tr-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  align-self: flex-start;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tr-check input {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--red);
+}
+
 /* VPN */
 .vpn-grid {
   display: grid;

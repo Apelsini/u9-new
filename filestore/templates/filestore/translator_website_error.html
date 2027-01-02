@@ -1,0 +1,20 @@
+{% extends 'polls/base.html' %}
+{% block Title %}Website translation — U9{% endblock %}
+
+{% block Body %}
+<section class="paper-section paper-section--dots">
+    <div class="wrap">
+        <div class="panel tr-panel" role="alert">
+            <h1 class="tr-jobs__title">This page could not be translated</h1>
+            <p>{{ error }}</p>
+            {% if url %}<p class="hint tr-job__link">{{ url }}</p>{% endif %}
+            <div class="tr-upload__actions">
+                <a class="btn btn--red" href="{% url 'polls:translator' %}?tab=website">
+                    <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg>
+                    Back to the translator
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

@@ -2,12 +2,12 @@ import json
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
 
-from . import translator_services
+from . import translator_services, translator_site
 from .models import TranslationJob
 from .torrent_views import is_customer
 from .translator_engine import LANGUAGES, engine_status
@@ -38,7 +38,8 @@ def translator_page(request):
         'max_upload_mb': translator_services.max_upload_bytes() // (1024 * 1024),
         'max_text_chars': translator_services.MAX_TEXT_CHARS,
         'max_active_jobs': translator_services.max_active_jobs(),
-        'active_tab': 'documents' if request.GET.get('tab') == 'documents' else 'text',
+        'max_site_chars': translator_services.max_site_chars(),
+        'active_tab': request.GET.get('tab') if request.GET.get('tab') in ('documents', 'website') else 'text',
     })
 
 
@@ -98,6 +99,36 @@ def translator_status(request):
         'worker_alive': worker_alive(),
         'jobs': [translator_services.job_payload(job) for job in _jobs(request.user)],
     })
+
+
+@login_required
+@require_GET
+def translator_website(request):
+    """The translated copy of a web page, with the U9 translation panel on top if asked for."""
+    if not is_customer(request.user):
+        return _locked(request)
+    raw_url = request.GET.get('url', '')
+    if not raw_url.strip():
+        return redirect(f"{reverse('polls:translator')}?tab=website")
+    target = request.GET.get('tl', 'ru')
+    if target not in LANGUAGES:
+        target = 'ru'
+    try:
+        url = translator_site.normalize_url(raw_url)
+        result = translator_site.render_site(
+            url, target,
+            panel=request.GET.get('panel') == '1',
+            original=request.GET.get('view') == 'original',
+        )
+    except translator_site.SiteError as exc:
+        return render(request, 'filestore/translator_website_error.html', {
+            'error': str(exc),
+            'url': raw_url,
+            'target': target,
+        }, status=exc.status)
+    if result.redirect:
+        return redirect(result.url)
+    return translator_site.protect(HttpResponse(result.html, content_type='text/html; charset=utf-8'))
 
 
 @login_required

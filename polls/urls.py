@@ -16,6 +16,7 @@ urlpatterns = [
     path('tools/translator/text/', view=translator_views.translator_text, name='translator_text'),
     path('tools/translator/upload/', view=translator_views.translator_upload, name='translator_upload'),
     path('tools/translator/status/', view=translator_views.translator_status, name='translator_status'),
+    path('tools/translator/web/', view=translator_views.translator_website, name='translator_website'),
     path('tools/translator/jobs/<int:pk>/delete/', view=translator_views.translator_delete, name='translator_delete'),
     path('tools/vpn/', view=vpn_views.vpn_page, name='vpn'),
     path('tools/vpn/config/', view=vpn_views.vpn_config, name='vpn_config'),

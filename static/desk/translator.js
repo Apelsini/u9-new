@@ -30,7 +30,7 @@
         });
         if (focus) tab.focus();
         var url = new URL(window.location.href);
-        url.searchParams.set('tab', tab.id === 'tr-tab-documents' ? 'documents' : 'text');
+        url.searchParams.set('tab', tab.id.replace('tr-tab-', ''));
         history.replaceState(null, '', url);
     }
     tabs.forEach(function (tab, index) {
@@ -252,4 +252,38 @@
 
     render();
     schedulePoll();
+
+    /* Website tab: show the shareable link to the translated page as the form changes */
+    var siteForm = document.getElementById('tr-site');
+    var siteUrl = document.getElementById('tr-site-url');
+    var siteLinkRow = document.getElementById('tr-site-link-row');
+    var siteLink = document.getElementById('tr-site-link');
+    var siteCopy = document.getElementById('tr-site-copy');
+
+    function updateSiteLink() {
+        var address = siteUrl.value.trim();
+        siteLinkRow.hidden = !address;
+        if (!address) return;
+        if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(address)) address = 'https://' + address.replace(/^\/+/, '');
+        var params = new URLSearchParams();
+        params.set('url', address);
+        params.set('tl', siteForm.querySelector('input[name="tl"]:checked').value);
+        if (document.getElementById('tr-site-panel').checked) params.set('panel', '1');
+        siteLink.value = window.location.origin + siteForm.getAttribute('action') + '?' + params.toString();
+    }
+    siteForm.addEventListener('input', updateSiteLink);
+    siteForm.addEventListener('change', updateSiteLink);
+    siteForm.addEventListener('submit', function (event) {
+        if (!siteUrl.value.trim()) return;
+        event.preventDefault();
+        updateSiteLink();
+        window.open(siteLink.value, '_blank', 'noopener');
+    });
+    siteCopy.addEventListener('click', function () {
+        navigator.clipboard.writeText(siteLink.value).then(function () {
+            siteCopy.textContent = 'Copied';
+            setTimeout(function () { siteCopy.textContent = 'Copy'; }, 1500);
+        });
+    });
+    updateSiteLink();
 })();

@@ -18,10 +18,17 @@ SOURCE_NAMESPACE = 'translator_source'
 LANGUAGE_TAGS = {'en': 'EN', 'ru': 'RU'}
 MAX_TEXT_CHARS = 5000
 SOCKET_TIMEOUT_SECONDS = 30
+SITE_SOCKET_TIMEOUT_SECONDS = 120
+MAX_SITE_TEXTS = 10_000
 
 
 class TranslatorUnavailable(RuntimeError):
     pass
+
+
+def max_site_chars():
+    """Characters of one web page that are translated; the rest of the page stays as it is."""
+    return getattr(settings, 'TRANSLATOR_SITE_MAX_CHARS', 20_000)
 
 
 def max_upload_bytes():
@@ -193,10 +200,32 @@ def translate_text(text, requested_target='auto'):
 
         translation = shared_engine().translate([text], target)[0]
         return {'translation': translation, 'source': source, 'target': target}
-    payload = json.dumps({'text': text, 'target': target}).encode('utf-8') + b'\n'
+    answer = _ask_worker({'text': text, 'target': target}, SOCKET_TIMEOUT_SECONDS)
+    return {'translation': answer.get('translation', ''), 'source': source, 'target': target}
+
+
+def translate_texts(texts, target):
+    """Translate many short texts (a web page) in one worker request; returns them in order."""
+    if target not in LANGUAGES:
+        raise ValueError('Unknown target language.')
+    if not texts:
+        return []
+    if getattr(settings, 'TRANSLATOR_INPROCESS', False):
+        from .translator_worker import shared_engine
+
+        return shared_engine().translate(list(texts), target)
+    answer = _ask_worker({'texts': list(texts), 'target': target}, SITE_SOCKET_TIMEOUT_SECONDS)
+    translations = answer.get('translations')
+    if not isinstance(translations, list) or len(translations) != len(texts):
+        raise TranslatorUnavailable('The translator worker must be restarted to translate websites.')
+    return translations
+
+
+def _ask_worker(request, timeout):
+    payload = json.dumps(request, ensure_ascii=False).encode('utf-8') + b'\n'
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-            client.settimeout(SOCKET_TIMEOUT_SECONDS)
+            client.settimeout(timeout)
             client.connect(str(socket_path()))
             client.sendall(payload)
             reply = client.makefile('rb').readline()
@@ -210,4 +239,4 @@ def translate_text(text, requested_target='auto'):
         raise TranslatorUnavailable('The translator returned an unreadable answer.') from exc
     if answer.get('error'):
         raise TranslatorUnavailable(answer['error'])
-    return {'translation': answer.get('translation', ''), 'source': source, 'target': target}
+    return answer

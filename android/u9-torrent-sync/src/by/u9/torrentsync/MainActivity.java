@@ -10,6 +10,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -24,6 +25,11 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.github.angads25.filepicker.model.DialogConfigs;
+import com.github.angads25.filepicker.model.DialogProperties;
+import com.github.angads25.filepicker.view.FilePickerDialog;
+
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -48,6 +54,7 @@ public final class MainActivity extends Activity {
 
     private static final int REQUEST_FOLDER = 2;
     private static final int REQUEST_RESERVE_FILE = 3;
+    private static final int REQUEST_STORAGE = 4;
     private static final long LOG_REFRESH_MS = 1_000;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable logRefresher = new Runnable() {
@@ -140,7 +147,61 @@ public final class MainActivity extends Activity {
         super.onPause();
     }
 
+    /** Opens the built-in folder browser; the system chooser is only the fallback when storage access cannot be granted. */
     private void chooseFolder() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            if (!Environment.isExternalStorageManager()) {
+                if (!requestAllFilesAccess()) chooseFolderSystem();
+                return;
+            }
+        } else if (Build.VERSION.SDK_INT >= 23
+                && checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQUEST_STORAGE);
+            return;
+        }
+        showFolderBrowser();
+    }
+
+    private void showFolderBrowser() {
+        File start = Environment.getExternalStorageDirectory();
+        File storageRoot = new File("/storage");
+        DialogProperties properties = new DialogProperties();
+        properties.selection_mode = DialogConfigs.SINGLE_MODE;
+        properties.selection_type = DialogConfigs.DIR_SELECT;
+        properties.root = storageRoot.canRead() ? storageRoot : start;
+        properties.error_dir = start;
+        String saved = store.targetPath();
+        File offset = saved != null ? PathTarget.directory(saved) : start;
+        properties.offset = offset.isDirectory() ? offset : start;
+        properties.extensions = null;
+        FilePickerDialog dialog = new FilePickerDialog(this, properties);
+        dialog.setTitle(getString(R.string.pick_folder_title));
+        dialog.setPositiveBtnName(getString(R.string.pick_folder_select));
+        dialog.setNegativeBtnName(getString(R.string.pick_folder_cancel));
+        dialog.setDialogSelectionListener(paths -> {
+            String target = paths.length > 0 ? PathTarget.fromTypedText(paths[0] + "/") : null;
+            if (target == null) {
+                Toast.makeText(this, R.string.pick_folder_bad, Toast.LENGTH_LONG).show();
+                return;
+            }
+            applyPathTarget(target);
+        });
+        dialog.show();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_STORAGE) return;
+        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            showFolderBrowser();
+        } else {
+            chooseFolderSystem();
+        }
+    }
+
+    private void chooseFolderSystem() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
                         | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -233,16 +294,20 @@ public final class MainActivity extends Activity {
         renderFolder();
     }
 
-    private void requestAllFilesAccess() {
-        Toast.makeText(this, "Разрешите приложению доступ ко всем файлам, иначе писать в эту папку нельзя.", Toast.LENGTH_LONG).show();
+    /** Opens the "All files access" settings; returns false when the device has no such screen. */
+    private boolean requestAllFilesAccess() {
+        Toast.makeText(this, "Разрешите приложению доступ ко всем файлам, затем снова нажмите «Выбрать папку».", Toast.LENGTH_LONG).show();
         try {
             startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                     Uri.parse("package:" + getPackageName())));
+            return true;
         } catch (Exception e) {
             try {
                 startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+                return true;
             } catch (Exception ignored) {
                 EventLog.add("Не удалось открыть настройки доступа к файлам: " + e.getMessage());
+                return false;
             }
         }
     }

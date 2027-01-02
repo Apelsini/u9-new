@@ -64,6 +64,9 @@ public final class SyncService extends Service {
     }
 
     private final AtomicBoolean syncing = new AtomicBoolean(false);
+    private static final long MIN_CHUNK_BYTES = 256 * 1024;
+    /** Files are fetched in ranged pieces; the size shrinks when a proxy in front of the server answers 413. */
+    private long chunkBytes = 8L * 1024 * 1024;
     private ScheduledExecutorService executor;
     private Store store;
     private long lastUiUpdate;
@@ -333,21 +336,27 @@ public final class SyncService extends Service {
         if (have < size || !temp.exists()) {
             EventLog.add("Скачиваю «" + file.getString("path") + "» (" + formatBytes(size) + ")"
                     + (have > 0 ? ", докачка с " + formatBytes(have) : ""));
-            HttpURLConnection connection = api.open(file.getString("url"), have);
-            try {
-                int code = connection.getResponseCode();
-                boolean append;
-                if (code == HttpURLConnection.HTTP_PARTIAL && have > 0) {
-                    append = true;
-                } else if (code == HttpURLConnection.HTTP_OK) {
-                    append = false;
-                    have = 0;
-                } else if (code == 416 && have == size) {
-                    append = true;
-                } else {
-                    throw Api.failure(connection, code);
-                }
-                if (code != 416) {
+            boolean wholeBody = false;
+            while (have < size && !wholeBody) {
+                long chunkEnd = Math.min(size, have + chunkBytes) - 1;
+                HttpURLConnection connection = api.open(file.getString("url"), have, chunkEnd);
+                try {
+                    int code = connection.getResponseCode();
+                    boolean append;
+                    if (code == HttpURLConnection.HTTP_PARTIAL) {
+                        append = true;
+                    } else if (code == HttpURLConnection.HTTP_OK) {
+                        // The server ignored the range and sent the whole file.
+                        append = false;
+                        have = 0;
+                        wholeBody = true;
+                    } else if (code == 413 && chunkBytes > MIN_CHUNK_BYTES) {
+                        chunkBytes = Math.max(MIN_CHUNK_BYTES, chunkBytes / 2);
+                        EventLog.add("Сервер отклонил кусок (413), размер куска теперь " + formatBytes(chunkBytes));
+                        continue;
+                    } else {
+                        throw Api.failure(connection, code);
+                    }
                     try (InputStream in = connection.getInputStream();
                          OutputStream out = new FileOutputStream(temp, append)) {
                         byte[] buffer = new byte[256 * 1024];
@@ -373,9 +382,9 @@ public final class SyncService extends Service {
                             }
                         }
                     }
+                } finally {
+                    connection.disconnect();
                 }
-            } finally {
-                connection.disconnect();
             }
         }
         if (temp.length() != size) {

@@ -21,7 +21,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from . import services
-from .media import download_response
+from .media import download_response, media_details
 from .models import TorrentDevice, TorrentJob
 from .torrent_services import (
     delete_torrent_job,
@@ -177,7 +177,13 @@ def device_file(request, pk):
         path = resolve_job_file(job, request.GET.get('path', ''))
     except (OSError, ValueError) as exc:
         raise Http404('File not found') from exc
-    return download_response(request, path, ascii_filename(display_name(path.name)))
+    media = media_details(path.name)
+    response = download_response(
+        request, path, ascii_filename(display_name(path.name)),
+        content_type=media['content_type'] if media else 'application/octet-stream',
+    )
+    response['X-U9-Torrent-Sync'] = '1'
+    return response
 
 
 @device_api

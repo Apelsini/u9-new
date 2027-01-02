@@ -16,6 +16,10 @@
     <string name="folder_custom">Сохраняю в: %1$s</string>
     <string name="folder_no_access">Нет доступа к выбранной папке. Выберите её заново или вернитесь к Download/u9-torrents.</string>
     <string name="folder_picked">Папка выбрана: %1$s</string>
+    <string name="pick_folder_title">Папка для файлов: откройте её и отметьте галочкой</string>
+    <string name="pick_folder_select">Выбрать</string>
+    <string name="pick_folder_cancel">Отмена</string>
+    <string name="pick_folder_bad">Эту папку выбрать нельзя. Откройте папку внутри памяти устройства или карты.</string>
     <string name="log_title">Журнал работы</string>
     <string name="battery">Не ограничивать работу в фоне</string>
     <string name="signed_in_as">Вход выполнен: %1$s</string>

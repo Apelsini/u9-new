@@ -15,6 +15,7 @@ from polls.models import Urlentry, Webrecords
 import json
 import os
 import re
+from collections import deque
 
 regex = "([A-Za-z0-9]+[.-_])*[A-Za-z0-9]+@[A-Za-z0-9-]+(\\.[A-Z|a-z]{2,})+"
 # email check https://stackabuse.com/python-validate-email-address-with-regular-expressions-regex/
@@ -103,7 +104,7 @@ def profile_page(request, pk):  #shows profile details
         if request.user.is_superuser:
             try:
                 with open(os.path.join(settings.BASE_DIR, 'locationsrobot.txt'), 'r', encoding='utf-8', errors='replace') as file:
-                    locationslog = file.readlines()
+                    locationslog = list(deque((line for line in file if line.strip()), maxlen=10))
             except OSError:
                 locationslog = []
     return render(request, 'authentication/profile.html', context={

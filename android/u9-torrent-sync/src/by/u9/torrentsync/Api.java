@@ -19,11 +19,47 @@ final class Api {
 
     static final class HttpError extends IOException {
         final int code;
+        /** Server, content type and the start of the response body, for the activity log. */
+        final String detail;
 
         HttpError(int code) {
+            this(code, "");
+        }
+
+        HttpError(int code, String detail) {
             super("HTTP " + code);
             this.code = code;
+            this.detail = detail;
         }
+
+        /** True for answers that usually clear up by themselves (an overloaded or restarting server). */
+        boolean isTransient() {
+            return code == 408 || code == 413 || code == 429 || code >= 500;
+        }
+    }
+
+    /** Builds an error for a non-success answer, capturing what the server (or a proxy in front of it) said. */
+    static HttpError failure(HttpURLConnection connection, int code) {
+        StringBuilder detail = new StringBuilder();
+        for (String header : new String[]{"Server", "Content-Type", "Content-Length", "Retry-After", "Via"}) {
+            String value = connection.getHeaderField(header);
+            if (value != null) detail.append(header).append(": ").append(value).append("; ");
+        }
+        InputStream body = connection.getErrorStream();
+        if (body != null) {
+            try (InputStream in = body) {
+                byte[] buffer = new byte[400];
+                int read = in.read(buffer);
+                if (read > 0) {
+                    String text = new String(buffer, 0, read, StandardCharsets.UTF_8)
+                            .replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
+                    if (!text.isEmpty()) detail.append("ответ: ").append(text);
+                }
+            } catch (IOException ignored) {
+                // The status code alone is still useful.
+            }
+        }
+        return new HttpError(code, detail.toString().trim());
     }
 
     private final String base;
@@ -41,7 +77,7 @@ final class Api {
         HttpURLConnection connection = open(pathOrUrl, 0);
         try {
             int code = connection.getResponseCode();
-            if (code != HttpURLConnection.HTTP_OK) throw new HttpError(code);
+            if (code != HttpURLConnection.HTTP_OK) throw failure(connection, code);
             try (InputStream in = connection.getInputStream()) {
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 byte[] buffer = new byte[8192];

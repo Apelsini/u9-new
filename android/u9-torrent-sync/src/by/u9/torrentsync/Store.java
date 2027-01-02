@@ -28,6 +28,7 @@ final class Store {
     private static final String KEY_USERNAME = "username";
     private static final String KEY_PASSWORD = "password_enc";
     private static final String KEY_UNMETERED = "unmetered_only";
+    private static final String KEY_TARGET_TREE = "target_tree";
     private static final String DONE_PREFIX = "done_";
 
     private final SharedPreferences prefs;
@@ -54,6 +55,18 @@ final class Store {
 
     void setUnmeteredOnly(boolean value) {
         prefs.edit().putBoolean(KEY_UNMETERED, value).apply();
+    }
+
+    /** Folder picked with the system chooser, or null to use Download/u9-torrents. */
+    String targetTree() {
+        return prefs.getString(KEY_TARGET_TREE, null);
+    }
+
+    void setTargetTree(String uri) {
+        SharedPreferences.Editor editor = prefs.edit();
+        if (uri == null) editor.remove(KEY_TARGET_TREE);
+        else editor.putString(KEY_TARGET_TREE, uri);
+        editor.apply();
     }
 
     boolean hasCredentials() {

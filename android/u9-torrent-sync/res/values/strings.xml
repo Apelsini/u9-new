@@ -10,6 +10,13 @@
     <string name="signing_in">Проверяем логин…</string>
     <string name="sync_now">Проверить сейчас</string>
     <string name="sign_out">Выйти</string>
+    <string name="choose_folder">Выбрать папку для файлов</string>
+    <string name="reset_folder">Вернуть Download/u9-torrents</string>
+    <string name="folder_default">Сохраняю в: Download/u9-torrents</string>
+    <string name="folder_custom">Сохраняю в: %1$s</string>
+    <string name="folder_no_access">Нет доступа к выбранной папке. Выберите её заново или вернитесь к Download/u9-torrents.</string>
+    <string name="folder_picked">Папка выбрана: %1$s</string>
+    <string name="log_title">Журнал работы</string>
     <string name="battery">Не ограничивать работу в фоне</string>
     <string name="signed_in_as">Вход выполнен: %1$s</string>
     <string name="channel_name">Синхронизация торрентов</string>

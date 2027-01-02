@@ -1,6 +1,7 @@
 package by.u9.torrentsync;
 
 import android.content.ContentResolver;
+import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -38,12 +39,18 @@ final class PathTarget {
         return "primary:" + clean(trimmed);
     }
 
-    /** Human readable name, for example {@code Память устройства/Movies/Torrents}. */
-    static String describe(String target) {
+    /** Human readable name, for example {@code Device storage/Movies/Torrents}. */
+    static String describe(Context context, String target) {
         int colon = target.indexOf(':');
         String volume = colon >= 0 ? target.substring(0, colon) : "primary";
         String path = colon >= 0 ? target.substring(colon + 1) : target;
-        String root = "primary".equals(volume) ? "Память устройства" : "Накопитель " + volume;
+        return withRoot(context, volume, path);
+    }
+
+    static String withRoot(Context context, String volume, String path) {
+        String root = "primary".equals(volume)
+                ? Lang.get(context, R.string.volume_primary)
+                : Lang.get(context, R.string.volume_other, volume);
         return path.isEmpty() ? root : root + "/" + path;
     }
 

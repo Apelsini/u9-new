@@ -228,7 +228,7 @@
         if (!row) continue
         present.add(String(job.id))
         const status = row.querySelector('[data-job-status]')
-        const statusText = row.querySelector('[data-job-status-text]')
+        const size = row.querySelector('[data-job-size]')
         const message = row.querySelector('[data-job-message]')
         const toggleForm = row.querySelector('[data-toggle-form]')
         const toggleLabel = row.querySelector('[data-toggle-label]')
@@ -238,9 +238,7 @@
         renderFiles(row, job)
 
         if (status) status.textContent = labels[job.status] || job.status
-        if (statusText) {
-          statusText.textContent = `${labels[job.status] || job.status}${job.status === 'downloading' ? ` — ${Number(job.download_progress || 0).toFixed(1)}%` : ''}`
-        }
+        if (size) size.textContent = job.total_bytes ? formatSize(job.total_bytes) : 'Size unknown'
         if (message) {
           message.textContent = job.error_message || ''
           message.hidden = !job.error_message

@@ -5,6 +5,11 @@
     <color name="ink">#1F1F1F</color>
     <color name="muted">#5F5F5F</color>
     <color name="paper">#FAFAF7</color>
+    <color name="log_background">#000000</color>
+    <color name="log_text">#FFFFFF</color>
+    <color name="log_warning">#FFD54F</color>
+    <color name="log_error">#FF5252</color>
+    <color name="log_success">#69F0AE</color>
 
     <style name="AppTheme" parent="@android:style/Theme.Material.Light.DarkActionBar">
         <item name="android:colorPrimary">@color/brand</item>

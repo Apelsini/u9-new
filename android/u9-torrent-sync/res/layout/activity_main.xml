@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Portrait: one column, the log sits under the controls. Landscape/TV: res/layout-land. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -7,190 +8,16 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="20dp">
+        android:orientation="vertical">
 
-        <TextView
+        <include
+            layout="@layout/controls"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:lineSpacingMultiplier="1.3"
-            android:text="@string/intro"
-            android:textColor="@color/muted"
-            android:textSize="15sp" />
+            android:layout_height="wrap_content" />
 
-        <LinearLayout
-            android:id="@+id/login_form"
+        <include
+            layout="@layout/log_panel"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:orientation="vertical">
-
-            <EditText
-                android:id="@+id/server"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="@string/server"
-                android:importantForAutofill="no"
-                android:inputType="textUri"
-                android:minHeight="48dp" />
-
-            <EditText
-                android:id="@+id/username"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:autofillHints="username"
-                android:hint="@string/username"
-                android:inputType="text"
-                android:minHeight="48dp" />
-
-            <EditText
-                android:id="@+id/password"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:autofillHints="password"
-                android:hint="@string/password"
-                android:imeOptions="actionDone"
-                android:inputType="textPassword"
-                android:minHeight="48dp" />
-
-            <CheckBox
-                android:id="@+id/unmetered"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:checked="true"
-                android:minHeight="48dp"
-                android:text="@string/unmetered_only" />
-
-            <Button
-                android:id="@+id/sign_in"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:backgroundTint="@color/brand"
-                android:minHeight="52dp"
-                android:text="@string/sign_in"
-                android:textColor="#FFFFFF" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/status_panel"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/account"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="@color/ink"
-                android:textSize="17sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/status"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:lineSpacingMultiplier="1.3"
-                android:textColor="@color/ink"
-                android:textSize="15sp" />
-
-            <ProgressBar
-                android:id="@+id/progress"
-                style="@android:style/Widget.Material.ProgressBar.Horizontal"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:max="1000"
-                android:visibility="gone" />
-
-            <CheckBox
-                android:id="@+id/unmetered_running"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:minHeight="48dp"
-                android:text="@string/unmetered_only" />
-
-            <Button
-                android:id="@+id/sync_now"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:backgroundTint="@color/brand"
-                android:minHeight="52dp"
-                android:text="@string/sync_now"
-                android:textColor="#FFFFFF" />
-
-            <TextView
-                android:id="@+id/target_folder"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:lineSpacingMultiplier="1.3"
-                android:textColor="@color/ink"
-                android:textSize="15sp" />
-
-            <Button
-                android:id="@+id/choose_folder"
-                style="@android:style/Widget.Material.Button.Borderless.Colored"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:text="@string/choose_folder" />
-
-            <Button
-                android:id="@+id/reset_folder"
-                style="@android:style/Widget.Material.Button.Borderless.Colored"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:text="@string/reset_folder" />
-
-            <Button
-                android:id="@+id/battery"
-                style="@android:style/Widget.Material.Button.Borderless.Colored"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:text="@string/battery" />
-
-            <Button
-                android:id="@+id/sign_out"
-                style="@android:style/Widget.Material.Button.Borderless.Colored"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="48dp"
-                android:text="@string/sign_out" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="@string/log_title"
-                android:textColor="@color/ink"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <ScrollView
-                android:id="@+id/log_scroll"
-                android:layout_width="match_parent"
-                android:layout_height="260dp"
-                android:layout_marginTop="6dp"
-                android:background="#F1F3F4"
-                android:padding="8dp">
-
-                <TextView
-                    android:id="@+id/log"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="monospace"
-                    android:textColor="@color/ink"
-                    android:textIsSelectable="true"
-                    android:textSize="12sp" />
-            </ScrollView>
-        </LinearLayout>
+            android:layout_height="420dp" />
     </LinearLayout>
 </ScrollView>

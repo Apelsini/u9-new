@@ -107,7 +107,7 @@
                         <span class="torrent-job__icon" aria-hidden="true"><svg class="icon"><use href="#i-download"></use></svg></span>
                         <div>
                             <h3>{{ job.name }}</h3>
-                            <span class="chip chip--blue" data-job-status>{{ job.get_status_display }}</span>
+                            <span class="chip chip--blue" data-job-status>{{ job.status_text }}</span>
                         </div>
                     </div>
                     <p class="torrent-job__size" data-job-size>{% if job.total_bytes %}{{ job.total_bytes|filesizeformat }}{% else %}Size unknown{% endif %}</p>

@@ -47,7 +47,23 @@ def _jobs_for(user):
     ).order_by('position', 'created_at', 'pk')
 
 
-def _status_text(job):
+def _transfer_files(job, files):
+    """How many files the phone has fully received, judging by the bytes it reported."""
+    sizes = [item['size'] for item in files]
+    total = sum(sizes)
+    received = total * min(100.0, max(0.0, job.transfer_progress)) / 100.0
+    done, running = 0, 0
+    for size in sizes:
+        running += size
+        if running <= received + 1:
+            done += 1
+    return done, len(sizes)
+
+
+def _status_text(job, files=()):
+    if job.status == TorrentJob.TRANSFERRING and not job.delivery_file_id and files:
+        done, count = _transfer_files(job, files)
+        return f'Скачивается на телефон — файлов {done} из {count} ({job.transfer_progress:.0f}%)'
     if job.status == TorrentJob.QUEUED:
         return 'В очереди — загрузка еще не началась'
     if job.status == TorrentJob.PAUSED:
@@ -88,13 +104,14 @@ def _job_timing(job):
 
 def _job_json(job):
     can_control = job.status in (TorrentJob.QUEUED, TorrentJob.PAUSED, TorrentJob.DOWNLOADING)
+    files = torrent_file_entries(job)
     return {
         'id': job.pk,
         'timing': _job_timing(job),
-        'files': torrent_file_entries(job),
+        'files': files,
         'expires_at': job.expires_at.isoformat() if job.expires_at else None,
         'status': job.status,
-        'status_text': _status_text(job),
+        'status_text': _status_text(job, files),
         'download_progress': job.download_progress,
         'transfer_progress': job.transfer_progress,
         'total_bytes': job.total_bytes,
@@ -126,6 +143,7 @@ def torrent_page(request):
     jobs = [release_legacy_archive(job) for job in _jobs_for(request.user)]
     for job in jobs:
         job.files = torrent_file_entries(job)
+        job.status_text = _status_text(job, job.files)
     pending_count = sum(job.status in (
         TorrentJob.QUEUED, TorrentJob.PAUSED, TorrentJob.DOWNLOADING,
     ) for job in jobs)

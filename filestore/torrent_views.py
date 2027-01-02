@@ -63,23 +63,23 @@ def _transfer_files(job, files):
 def _status_text(job, files=()):
     if job.status == TorrentJob.TRANSFERRING and not job.delivery_file_id and files:
         done, count = _transfer_files(job, files)
-        return f'Скачивается на телефон — файлов {done} из {count} ({job.transfer_progress:.0f}%)'
+        return f'Downloading to phone — {done} of {count} files ({job.transfer_progress:.0f}%)'
     if job.status == TorrentJob.QUEUED:
-        return 'В очереди — загрузка еще не началась'
+        return 'Queued — download has not started yet'
     if job.status == TorrentJob.PAUSED:
-        return 'На паузе'
+        return 'Paused'
     if job.status == TorrentJob.DOWNLOADING:
-        return f'Скачивается на сервере — {job.download_progress:.1f}%'
+        return 'Downloading on server'
     if job.status == TorrentJob.READY:
-        return 'Скачано на сервер — файлы можно скачать по одному'
+        return 'Downloaded to server — files can be saved one by one'
     if job.status == TorrentJob.TRANSFERRING:
         if job.delivery_file_id:
-            return 'Подготовка файлов'
-        return f'Перекачивается на телефон — {job.transfer_progress:.0f}%'
+            return 'Preparing files'
+        return f'Transferring to phone — {job.transfer_progress:.0f}%'
     if job.status == TorrentJob.FAILED:
-        return 'Ошибка загрузки'
+        return 'Download failed'
     if job.status == TorrentJob.DELETING:
-        return 'Удаляется'
+        return 'Deleting'
     return job.get_status_display()
 
 

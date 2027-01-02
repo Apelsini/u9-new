@@ -4,9 +4,13 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.UriPermission;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.View;
@@ -14,6 +18,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -34,6 +39,21 @@ public final class MainActivity extends Activity {
     private TextView account;
     private TextView status;
     private ProgressBar progress;
+    private TextView targetFolder;
+    private TextView logView;
+    private ScrollView logScroll;
+    private String shownLog = "";
+
+    private static final int REQUEST_FOLDER = 2;
+    private static final long LOG_REFRESH_MS = 1_000;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable logRefresher = new Runnable() {
+        @Override
+        public void run() {
+            renderLog();
+            handler.postDelayed(this, LOG_REFRESH_MS);
+        }
+    };
 
     private final SharedPreferences.OnSharedPreferenceChangeListener statusListener =
             (prefs, key) -> runOnUiThread(this::renderStatus);
@@ -43,8 +63,18 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         store = new Store(this);
+        EventLog.init(this);
 
         loginForm = findViewById(R.id.login_form);
+        targetFolder = findViewById(R.id.target_folder);
+        logView = findViewById(R.id.log);
+        logScroll = findViewById(R.id.log_scroll);
+        logScroll.setOnTouchListener((v, event) -> {
+            v.getParent().requestDisallowInterceptTouchEvent(true);
+            return false;
+        });
+        findViewById(R.id.choose_folder).setOnClickListener(v -> chooseFolder());
+        findViewById(R.id.reset_folder).setOnClickListener(v -> resetFolder());
         statusPanel = findViewById(R.id.status_panel);
         server = findViewById(R.id.server);
         username = findViewById(R.id.username);
@@ -86,7 +116,10 @@ public final class MainActivity extends Activity {
         });
 
         render();
-        if (store.hasCredentials()) SyncService.start(this, null);
+        if (store.hasCredentials()) {
+            requestRuntimePermissions();
+            SyncService.start(this, null);
+        }
     }
 
     @Override
@@ -94,12 +127,97 @@ public final class MainActivity extends Activity {
         super.onResume();
         store.prefs().registerOnSharedPreferenceChangeListener(statusListener);
         render();
+        handler.post(logRefresher);
     }
 
     @Override
     protected void onPause() {
+        handler.removeCallbacks(logRefresher);
         store.prefs().unregisterOnSharedPreferenceChangeListener(statusListener);
         super.onPause();
+    }
+
+    private void chooseFolder() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+        try {
+            startActivityForResult(intent, REQUEST_FOLDER);
+        } catch (Exception e) {
+            EventLog.add("Не удалось открыть выбор папки: " + e.getMessage());
+            Toast.makeText(this, "На устройстве нет приложения для выбора папки.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_FOLDER) return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+            EventLog.add("Выбор папки отменён.");
+            return;
+        }
+        Uri tree = data.getData();
+        try {
+            getContentResolver().takePersistableUriPermission(tree,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            if (!TreeWriter.canCreate(getContentResolver(), tree)) {
+                throw new IllegalStateException("в эту папку нельзя записывать, выберите другую");
+            }
+        } catch (Exception e) {
+            EventLog.add("Папка не подошла: " + e.getMessage());
+            Toast.makeText(this, "Эта папка не подходит: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            return;
+        }
+        String old = store.targetTree();
+        if (old != null && !old.equals(tree.toString())) releaseGrant(Uri.parse(old));
+        store.setTargetTree(tree.toString());
+        EventLog.add(getString(R.string.folder_picked, TreeWriter.describe(tree)));
+        renderFolder();
+    }
+
+    private void resetFolder() {
+        String old = store.targetTree();
+        if (old != null) releaseGrant(Uri.parse(old));
+        store.setTargetTree(null);
+        EventLog.add("Папка сброшена: файлы снова сохраняются в Download/" + SyncService.FOLDER);
+        renderFolder();
+    }
+
+    private void releaseGrant(Uri tree) {
+        try {
+            getContentResolver().releasePersistableUriPermission(tree,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (Exception ignored) {
+            // The grant may already be gone.
+        }
+    }
+
+    private void renderFolder() {
+        String tree = store.targetTree();
+        if (tree == null) {
+            targetFolder.setText(R.string.folder_default);
+            return;
+        }
+        Uri uri = Uri.parse(tree);
+        boolean granted = false;
+        for (UriPermission permission : getContentResolver().getPersistedUriPermissions()) {
+            if (permission.getUri().equals(uri) && permission.isWritePermission()) granted = true;
+        }
+        String text = getString(R.string.folder_custom, TreeWriter.describe(uri));
+        targetFolder.setText(granted ? text : text + "\n" + getString(R.string.folder_no_access));
+    }
+
+    private void renderLog() {
+        String text = EventLog.tail();
+        if (text.equals(shownLog)) return;
+        boolean atBottom = logScroll.getScrollY() + logScroll.getHeight() + 40 >= logView.getHeight();
+        boolean first = shownLog.isEmpty();
+        shownLog = text;
+        logView.setText(text);
+        if (first || atBottom) logScroll.post(() -> logScroll.fullScroll(View.FOCUS_DOWN));
     }
 
     private void render() {
@@ -112,6 +230,7 @@ public final class MainActivity extends Activity {
             PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
             boolean unrestricted = power != null && power.isIgnoringBatteryOptimizations(getPackageName());
             battery.setVisibility(unrestricted ? View.GONE : View.VISIBLE);
+            renderFolder();
         }
         renderStatus();
     }

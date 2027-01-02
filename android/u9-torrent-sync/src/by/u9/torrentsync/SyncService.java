@@ -10,6 +10,7 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.UriPermission;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.media.MediaScannerConnection;
@@ -86,6 +87,9 @@ public final class SyncService extends Service {
     public void onCreate() {
         super.onCreate();
         store = new Store(this);
+        EventLog.init(this);
+        EventLog.add("Служба запущена: версия " + BuildInfo.VERSION_NAME + ", Android API " + Build.VERSION.SDK_INT
+                + ", куда сохранять: " + targetDescription());
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(
                     CHANNEL_ID, getString(R.string.channel_name), NotificationManager.IMPORTANCE_LOW);
@@ -108,7 +112,12 @@ public final class SyncService extends Service {
             return START_NOT_STICKY;
         }
         if (intent != null && ACTION_SYNC_NOW.equals(intent.getAction()) && executor != null) {
-            executor.execute(this::syncSafely);
+            if (syncing.get()) {
+                EventLog.add("«Проверить сейчас»: проверка или скачивание уже идёт, ждите его окончания.");
+            } else {
+                EventLog.add("«Проверить сейчас»: запускаю проверку.");
+                executor.execute(this::syncSafely);
+            }
         }
         return START_STICKY;
     }
@@ -136,7 +145,7 @@ public final class SyncService extends Service {
                 return;
             }
             Api api = new Api(store.server(), store.username(), password);
-            JSONObject response = api.getJson(Api.JOBS);
+            JSONObject response = fetchJobs(api);
             JSONArray jobs = response.getJSONArray("jobs");
             int pending = response.optInt("pending_on_server", 0);
             if (jobs.length() == 0) {
@@ -169,12 +178,13 @@ public final class SyncService extends Service {
                         : "У учётной записи нет доступа к торрентам.", -1);
                 stopSelf();
             } else {
-                report("Сервер ответил " + e.code + ". Повтор через минуту.", -1);
+                if (!e.detail.isEmpty()) EventLog.add("Подробности ответа " + e.code + ": " + e.detail);
+                report("Сервер ответил " + e.code + " (" + now() + "). Повтор через минуту.", -1);
             }
         } catch (WaitingForUnmeteredNetwork e) {
             report("Сеть стала лимитной — скачивание приостановлено до Wi-Fi.", -1);
         } catch (Exception e) {
-            report("Ошибка: " + describe(e) + ". Повтор через минуту.", -1);
+            report("Ошибка: " + describe(e) + " (" + now() + "). Повтор через минуту.", -1);
         } finally {
             if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
             if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
@@ -182,11 +192,35 @@ public final class SyncService extends Service {
         }
     }
 
+    /** Asks for the ready torrents, retrying a few times when the server is busy or a proxy rejects the request. */
+    private JSONObject fetchJobs(Api api) throws Exception {
+        long[] delaysMs = {0, 4_000, 12_000};
+        for (int attempt = 0; attempt < delaysMs.length; attempt++) {
+            if (delaysMs[attempt] > 0) Thread.sleep(delaysMs[attempt]);
+            boolean lastAttempt = attempt == delaysMs.length - 1;
+            EventLog.add("GET " + Api.JOBS + " (попытка " + (attempt + 1) + " из " + delaysMs.length + ")");
+            try {
+                JSONObject response = api.getJson(Api.JOBS);
+                EventLog.add("Ответ 200: готовых торрентов " + response.getJSONArray("jobs").length()
+                        + ", на сервере ещё качается " + response.optInt("pending_on_server", 0));
+                return response;
+            } catch (Api.HttpError e) {
+                EventLog.add("Ответ сервера: HTTP " + e.code);
+                if (!e.isTransient() || lastAttempt) throw e;
+            } catch (IOException e) {
+                EventLog.add("Сетевая ошибка: " + describe(e));
+                if (lastAttempt) throw e;
+            }
+        }
+        throw new IOException("нет ответа");
+    }
+
     private void processJob(Api api, JSONObject job) throws Exception {
         long jobId = job.getLong("id");
         String jobName = job.optString("name", "torrent-" + jobId);
         JSONArray files = job.getJSONArray("files");
         long total = Math.max(1, job.optLong("total_bytes", 1));
+        EventLog.add("Торрент «" + jobName + "»: файлов " + files.length() + ", всего " + formatBytes(total));
         Set<String> done = store.doneFiles(jobId);
         long doneBytes = 0;
         for (int i = 0; i < files.length(); i++) {
@@ -229,6 +263,8 @@ public final class SyncService extends Service {
             have = 0;
         }
         if (have < size || !temp.exists()) {
+            EventLog.add("Скачиваю «" + file.getString("path") + "» (" + formatBytes(size) + ")"
+                    + (have > 0 ? ", докачка с " + formatBytes(have) : ""));
             HttpURLConnection connection = api.open(file.getString("url"), have);
             try {
                 int code = connection.getResponseCode();
@@ -241,7 +277,7 @@ public final class SyncService extends Service {
                 } else if (code == 416 && have == size) {
                     append = true;
                 } else {
-                    throw new Api.HttpError(code);
+                    throw Api.failure(connection, code);
                 }
                 if (code != 416) {
                     try (InputStream in = connection.getInputStream();
@@ -277,6 +313,7 @@ public final class SyncService extends Service {
         if (temp.length() != size) {
             throw new IOException("размер файла не совпал, докачаем");
         }
+        EventLog.add("Файл скачан: «" + file.getString("path") + "»");
         reportProgress(api, job, doneBytes + size);
         return temp;
     }
@@ -289,12 +326,32 @@ public final class SyncService extends Service {
         }
     }
 
-    /** Moves a finished file into the public Download/u9-torrents/&lt;torrent&gt;/ folder. */
+    /** Human readable destination: the picked folder, or Download/u9-torrents. */
+    private String targetDescription() {
+        String tree = store.targetTree();
+        return tree == null ? "Download/" + FOLDER : TreeWriter.describe(Uri.parse(tree));
+    }
+
+    /** Moves a finished file into the picked folder, or into the public Download/u9-torrents/&lt;torrent&gt;/ folder. */
     private void publish(File temp, String jobName, String relativePath) throws IOException {
         String safeRelative = safeRelativePath(relativePath);
         int slash = safeRelative.lastIndexOf('/');
         String fileName = slash >= 0 ? safeRelative.substring(slash + 1) : safeRelative;
-        String subFolder = FOLDER + "/" + safeSegment(jobName) + (slash >= 0 ? "/" + safeRelative.substring(0, slash) : "");
+        String torrentFolder = safeSegment(jobName) + (slash >= 0 ? "/" + safeRelative.substring(0, slash) : "");
+        String subFolder = FOLDER + "/" + torrentFolder;
+
+        String tree = store.targetTree();
+        if (tree != null) {
+            Uri treeUri = Uri.parse(tree);
+            if (!hasWriteGrant(treeUri)) {
+                throw new IOException("доступ к папке «" + TreeWriter.describe(treeUri)
+                        + "» потерян — выберите папку заново. Файл сохранён во временной папке приложения");
+            }
+            TreeWriter.copyInto(getContentResolver(), treeUri, torrentFolder, fileName, mimeType(fileName), temp);
+            temp.delete();
+            EventLog.add("Сохранён: " + TreeWriter.describe(treeUri) + "/" + torrentFolder + "/" + fileName);
+            return;
+        }
 
         if (Build.VERSION.SDK_INT >= 29) {
             ContentResolver resolver = getContentResolver();
@@ -319,6 +376,7 @@ public final class SyncService extends Service {
                 throw e;
             }
             temp.delete();
+            EventLog.add("Сохранён: Download/" + subFolder + "/" + fileName);
             return;
         }
 
@@ -326,6 +384,8 @@ public final class SyncService extends Service {
         if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) {
             File candidate = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), subFolder);
             if (candidate.isDirectory() || candidate.mkdirs()) directory = candidate;
+        } else {
+            EventLog.add("Нет разрешения на доступ к памяти — сохраняю в папку приложения. Разрешите доступ или выберите папку.");
         }
         if (directory == null) {
             directory = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), subFolder);
@@ -354,7 +414,15 @@ public final class SyncService extends Service {
         return info == null || !info.isConnected() || connectivity.isActiveNetworkMetered();
     }
 
+    private boolean hasWriteGrant(Uri treeUri) {
+        for (UriPermission permission : getContentResolver().getPersistedUriPermissions()) {
+            if (permission.getUri().equals(treeUri) && permission.isWritePermission()) return true;
+        }
+        return false;
+    }
+
     private void report(String text, int progressPermille) {
+        if (progressPermille < 0) EventLog.add(text);
         store.setStatus(text, progressPermille);
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification(text, progressPermille));

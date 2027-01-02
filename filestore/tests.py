@@ -633,3 +633,88 @@ class TorrentDeviceApiTests(FileStoreTestCase):
         self.assertIsNone(next_job())
         self.client.get(reverse('polls:torrent_device_done', args=[finished.pk]), **self.auth())
         self.assertEqual(next_job().pk, queued.pk)
+
+    def test_done_locks_only_the_job_row(self):
+        # PostgreSQL rejects FOR UPDATE over select_related() of the nullable delivery_file join.
+        from unittest import mock
+
+        from django.db.models.query import QuerySet
+
+        job = self.ready_job()
+        locked = []
+        original = QuerySet.select_for_update
+
+        def spy(queryset, *args, **kwargs):
+            result = original(queryset, *args, **kwargs)
+            locked.append(result)
+            return result
+
+        with mock.patch.object(QuerySet, 'select_for_update', spy):
+            response = self.client.get(reverse('polls:torrent_device_done', args=[job.pk]), **self.auth())
+        self.assertEqual(response.status_code, 200)
+        job_queries = [qs for qs in locked if qs.model.__name__ == 'TorrentJob']
+        self.assertTrue(job_queries)
+        for queryset in job_queries:
+            self.assertFalse(queryset.query.select_related)
+
+    def test_two_file_torrent_full_cycle_with_ranged_downloads(self):
+        from .models import TorrentJob
+
+        job = self.ready_job()
+        light = self.client.get(reverse('polls:torrent_device_jobs') + '?files=0', **self.auth()).json()['jobs'][0]
+        page = self.client.get(light['files_url'] + '?offset=0&limit=50', **self.auth()).json()['files']
+        received = 0
+        for entry in page:
+            body = b''
+            position = 0
+            while True:
+                response = self.client.get(
+                    entry['url'], HTTP_RANGE=f'bytes={position}-{position + 1}', **self.auth(),
+                )
+                self.assertIn(response.status_code, (200, 206))
+                chunk = b''.join(response.streaming_content)
+                body += chunk
+                position += len(chunk)
+                if position >= entry['size']:
+                    break
+            self.assertEqual(len(body), entry['size'])
+            received += entry['size']
+            progress = self.client.get(light['progress_url'] + f'?bytes={received}', **self.auth())
+            self.assertEqual(progress.status_code, 200)
+            relist = self.client.get(light['files_url'] + '?offset=0&limit=50', **self.auth())
+            self.assertEqual(relist.status_code, 200)
+        job.refresh_from_db()
+        self.assertEqual(job.status, TorrentJob.TRANSFERRING)
+        done = self.client.get(light['done_url'], **self.auth())
+        self.assertEqual(done.status_code, 200)
+        self.assertFalse(TorrentJob.objects.filter(pk=job.pk).exists())
+        self.assertEqual(self.client.get(light['done_url'], **self.auth()).status_code, 404)
+
+    def test_unexpected_error_returns_json_with_the_reason(self):
+        from unittest import mock
+
+        with mock.patch('filestore.torrent_device_views.release_stale_transfers', side_effect=RuntimeError('boom')):
+            with self.assertLogs('filestore.torrent_device_views', level='ERROR'):
+                response = self.client.get(reverse('polls:torrent_device_jobs'), **self.auth())
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response['Content-Type'], 'application/json')
+        self.assertEqual(response.json()['error'], 'server_error')
+        self.assertIn('RuntimeError: boom', response.json()['detail'])
+
+    def test_site_shows_how_many_files_the_phone_has_received(self):
+        from .torrent_views import _status_text
+        from .torrent_services import job_files
+
+        job = self.ready_job()
+        files = [{'size': item['size']} for item in job_files(job, limit=None)]
+        first = files[0]['size']
+        total = sum(item['size'] for item in files)
+        self.client.get(
+            reverse('polls:torrent_device_progress', args=[job.pk]) + f'?bytes={first}', **self.auth(),
+        )
+        job.refresh_from_db()
+        text = _status_text(job, files)
+        self.assertIn('файлов 1 из 2', text)
+        self.assertNotIn('Подготовка', text)
+        job.transfer_progress = 100.0 * first / total
+        self.assertIn('файлов 1 из 2', _status_text(job, files))

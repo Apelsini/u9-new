@@ -7,11 +7,13 @@ are GET, as the app polls once a minute.
 
 import base64
 import binascii
+import logging
 from functools import wraps
 from urllib.parse import urlencode
 
 from django.contrib.auth import authenticate
 from django.core.cache import cache
+from django.core.exceptions import BadRequest, PermissionDenied, SuspiciousOperation
 from django.db import transaction
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
@@ -32,10 +34,13 @@ from .torrent_services import (
 )
 from .translit import ascii_filename
 
+logger = logging.getLogger(__name__)
+
 POLL_SECONDS = 60
 FAILED_LOGIN_LIMIT = 10
 FAILED_LOGIN_WINDOW_SECONDS = 15 * 60
 DELIVERABLE = (TorrentJob.READY, TorrentJob.TRANSFERRING)
+_DJANGO_HANDLED_EXCEPTIONS = (Http404, PermissionDenied, SuspiciousOperation, BadRequest)
 
 
 def _error(code, status):
@@ -88,7 +93,16 @@ def device_api(view):
         device.save(update_fields=['last_seen_at', 'user_agent'])
         request.device_user = user
         request.device = device
-        return view(request, *args, **kwargs)
+        try:
+            return view(request, *args, **kwargs)
+        except _DJANGO_HANDLED_EXCEPTIONS:
+            raise
+        except Exception as exc:
+            logger.exception('Torrent device API failed: %s', request.path)
+            return JsonResponse({
+                'error': 'server_error',
+                'detail': f'{type(exc).__name__}: {exc}'[:300],
+            }, status=500)
 
     return wrapper
 
@@ -206,9 +220,10 @@ def device_progress(request, pk):
 def device_done(request, pk):
     """Every file reached the device: drop the torrent, its data, and its Fileshare copies."""
     with transaction.atomic():
+        # No select_related here: delivery_file is nullable, and PostgreSQL refuses FOR UPDATE on the
+        # nullable side of the LEFT JOIN it produces (SQLite ignores FOR UPDATE, so tests never saw it).
         job = get_object_or_404(
-            TorrentJob.objects.select_for_update().select_related('source_file', 'delivery_file'),
-            pk=pk, owner=request.device_user,
+            TorrentJob.objects.select_for_update(), pk=pk, owner=request.device_user,
         )
         if job.status not in DELIVERABLE:
             return _error('not_ready', 409)

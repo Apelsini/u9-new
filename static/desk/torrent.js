@@ -52,7 +52,7 @@
     paused: 'На паузе',
     downloading: 'Скачивается на сервере',
     ready: 'Скачано на сервер — файлы можно скачать по одному',
-    transferring: 'Подготовка файлов',
+    transferring: 'Скачивается на телефон',
     failed: 'Ошибка загрузки',
     deleting: 'Удаляется',
   }
@@ -237,7 +237,7 @@
         const deleteForm = row.querySelector('[data-delete-form]')
         renderFiles(row, job)
 
-        if (status) status.textContent = labels[job.status] || job.status
+        if (status) status.textContent = job.status_text || labels[job.status] || job.status
         if (size) size.textContent = job.total_bytes ? formatSize(job.total_bytes) : 'Size unknown'
         if (message) {
           message.textContent = job.error_message || ''

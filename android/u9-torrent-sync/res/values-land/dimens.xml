@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- TVs are read from a distance, so the text is larger there. -->
+    <dimen name="text_body">20sp</dimen>
+</resources>

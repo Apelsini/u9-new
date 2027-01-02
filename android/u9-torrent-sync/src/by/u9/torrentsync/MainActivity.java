@@ -16,6 +16,9 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.DocumentsContract;
 import android.provider.Settings;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -393,8 +396,52 @@ public final class MainActivity extends Activity {
         boolean atBottom = logScroll.getScrollY() + logScroll.getHeight() + 40 >= logView.getHeight();
         boolean first = shownLog.isEmpty();
         shownLog = text;
-        logView.setText(text);
+        logView.setText(colorize(text));
         if (first || atBottom) logScroll.post(() -> logScroll.fullScroll(View.FOCUS_DOWN));
+    }
+
+    private static final String[] ERROR_MARKERS = {
+            "ошибк", "http 4", "http 5", "подробности ответа", "сервер ответил", "не удалось",
+            "не подошла", "недоступн", "не подходят", "не совпал", "не закрываю"};
+    private static final String[] WARNING_MARKERS = {
+            "повтор", "ждём wi-fi", "лимитн", "приостановлен", "отменён", "отменено", "отклонил",
+            "нужно разрешить", "сброшена", "можно удалить вручную"};
+    private static final String[] SUCCESS_MARKERS = {
+            "файл скачан", "сохранён:", "ответ 200", "перекачан", "папка выбрана"};
+
+    /** White by default, red for errors, yellow for retries and waiting, green for success. */
+    private CharSequence colorize(String text) {
+        SpannableStringBuilder out = new SpannableStringBuilder();
+        int start = 0;
+        while (start < text.length()) {
+            int lineEnd = text.indexOf('\n', start);
+            boolean hasBreak = lineEnd >= 0;
+            if (!hasBreak) lineEnd = text.length();
+            String line = text.substring(start, lineEnd);
+            int from = out.length();
+            out.append(line);
+            int color = colorFor(line.toLowerCase(java.util.Locale.ROOT));
+            if (color != 0) {
+                out.setSpan(new ForegroundColorSpan(color), from, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            if (hasBreak) out.append('\n');
+            start = hasBreak ? lineEnd + 1 : lineEnd;
+        }
+        return out;
+    }
+
+    private int colorFor(String lowerCaseLine) {
+        if (containsAny(lowerCaseLine, ERROR_MARKERS)) return getColor(R.color.log_error);
+        if (containsAny(lowerCaseLine, WARNING_MARKERS)) return getColor(R.color.log_warning);
+        if (containsAny(lowerCaseLine, SUCCESS_MARKERS)) return getColor(R.color.log_success);
+        return 0;
+    }
+
+    private static boolean containsAny(String line, String[] markers) {
+        for (String marker : markers) {
+            if (line.contains(marker)) return true;
+        }
+        return false;
     }
 
     private void render() {

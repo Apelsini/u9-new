@@ -48,13 +48,13 @@
   if (!list) return
 
   const labels = {
-    queued: 'В очереди — загрузка еще не началась',
-    paused: 'На паузе',
-    downloading: 'Скачивается на сервере',
-    ready: 'Скачано на сервер — файлы можно скачать по одному',
-    transferring: 'Скачивается на телефон',
-    failed: 'Ошибка загрузки',
-    deleting: 'Удаляется',
+    queued: 'Queued — download has not started yet',
+    paused: 'Paused',
+    downloading: 'Downloading on server',
+    ready: 'Downloaded to server — files can be saved one by one',
+    transferring: 'Downloading to phone',
+    failed: 'Download failed',
+    deleting: 'Deleting',
   }
 
   const updateProgress = (element, value) => {
@@ -246,7 +246,7 @@
         renderTiming(row.querySelector('[data-job-timing]'), job)
         updateProgress(row.querySelector('[data-download-progress]'), job.download_progress)
         if (toggleForm) toggleForm.hidden = !(job.can_pause || job.can_resume)
-        if (toggleLabel) toggleLabel.textContent = job.can_resume ? 'Продолжить' : 'Пауза'
+        if (toggleLabel) toggleLabel.textContent = job.can_resume ? 'Resume' : 'Pause'
         if (orderControls) orderControls.hidden = !job.can_move
         if (retryForm) retryForm.hidden = !job.can_retry
         if (deleteForm) {
@@ -263,7 +263,7 @@
         const empty = document.createElement('div')
         empty.className = 'empty-state'
         const text = document.createElement('p')
-        text.textContent = 'Задача завершена, файлы на сервере удалены.'
+        text.textContent = 'Job finished, server files have been deleted.'
         empty.append(text)
         list.replaceWith(empty)
         window.clearInterval(timer)

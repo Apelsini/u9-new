@@ -3836,6 +3836,27 @@ textarea::placeholder {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.torrent-android__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 0.25rem;
+}
+
+.torrent-android__head h2 {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.torrent-android__head .btn {
+  flex-shrink: 0;
 }
 
 .torrent-android__copy h2,
@@ -3844,19 +3865,15 @@ textarea::placeholder {
 }
 
 .torrent-android__status {
-  font-weight: 700;
+  align-self: flex-start;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
-@media (min-width: 48rem) {
-  .torrent-android {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .torrent-android .btn {
-    flex-shrink: 0;
-  }
+.torrent-android__hint {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .torrent-list {
@@ -3890,7 +3907,19 @@ textarea::placeholder {
 }
 
 .torrent-job__identity {
+  flex: 1 1 auto;
   min-width: 0;
+}
+
+.torrent-job__title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.torrent-job__badge {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .torrent-job__identity h3 {
@@ -3918,7 +3947,6 @@ textarea::placeholder {
 }
 
 .torrent-job__size,
-.torrent-job__status,
 .torrent-job__message {
   margin: 0.55rem 0;
 }
@@ -3926,11 +3954,6 @@ textarea::placeholder {
 .torrent-job__size {
   flex: none;
   font-size: 0.9rem;
-  font-weight: 700;
-}
-
-.torrent-job__status {
-  color: var(--ink-line);
   font-weight: 700;
 }
 
@@ -4039,9 +4062,13 @@ textarea::placeholder {
   }
 
   .torrent-job__head {
-    align-items: flex-start;
+    align-items: stretch;
     flex-direction: column;
     gap: 0.4rem;
+  }
+
+  .torrent-job__identity {
+    align-items: flex-start;
   }
 
   .torrent-job__actions > a,

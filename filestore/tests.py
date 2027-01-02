@@ -714,7 +714,7 @@ class TorrentDeviceApiTests(FileStoreTestCase):
         )
         job.refresh_from_db()
         text = _status_text(job, files)
-        self.assertIn('файлов 1 из 2', text)
-        self.assertNotIn('Подготовка', text)
+        self.assertIn('1 of 2 files', text)
+        self.assertNotIn('Preparing', text)
         job.transfer_progress = 100.0 * first / total
-        self.assertIn('файлов 1 из 2', _status_text(job, files))
+        self.assertIn('1 of 2 files', _status_text(job, files))

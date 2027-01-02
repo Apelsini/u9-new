@@ -11,6 +11,7 @@
             <p class="kicker">Tool 05 &middot; Downloads</p>
             <h1>Torrent Client</h1>
             <p class="page-hero__lead">Your .torrent files download on the server one at a time. When a download is ready, its files appear on the card: save each one to your device or play audio and video right in the browser. Files stay on the server for 48 hours.</p>
+            <p class="page-hero__lead"><strong>To pull finished downloads from the server to your phone or Android TV box automatically, use the u9 Torrent Sync for Android 7+ app (<a href="#android-app">download it on this page</a>).</strong></p>
             <div class="page-hero__actions">
                 <span class="status-tag status-tag--live">Customers only &middot; Sequential worker</span>
                 <a class="btn" href="{% url 'polls:index' %}">
@@ -62,32 +63,6 @@
     </div>
 </section>
 
-<section class="paper-section paper-section--tight" aria-labelledby="torrent-android-title">
-    <div class="wrap">
-        <div class="panel torrent-android">
-            <div class="torrent-android__copy">
-                <p class="kicker">Android 7+ &middot; Auto sync</p>
-                <h2 id="torrent-android-title">u9 Torrent Sync for Android</h2>
-                <p>Sign in once with your u9.by login. Every minute the app checks for finished torrents, downloads their files one by one to <code>Download/u9-torrents</code> on your phone (or to any folder you pick in the app), and then tells u9.by to delete the torrent, its files, and its Fileshare entries. While the app is online, the next queued torrent starts only after the previous one has reached your phone.</p>
-                <p class="torrent-android__status" role="status">
-                    {% if device and device_active %}
-                    Your phone checked in {{ device.last_seen_at|timesince }} ago &middot; {{ device.delivered_count }} torrent{{ device.delivered_count|pluralize }} delivered.
-                    {% elif device %}
-                    Your phone last checked in {{ device.last_seen_at|timesince }} ago. The queue runs normally until it is back online.
-                    {% else %}
-                    No phone connected yet.
-                    {% endif %}
-                </p>
-            </div>
-            <a class="btn btn--red" href="{{ android_apk_url }}" download>
-                <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
-                Download the APK
-            </a>
-        </div>
-        <p class="hint">Direct link: <a href="{{ android_apk_url }}">{{ request.scheme }}://{{ request.get_host }}{{ android_apk_url }}</a>. Allow installs from your browser when Android asks, then open the app and sign in.</p>
-    </div>
-</section>
-
 <section class="paper-section paper-section--dots" aria-labelledby="torrent-queue-title">
     <div class="wrap">
         <div class="section-head">
@@ -105,9 +80,9 @@
                 <div class="torrent-job__head">
                     <div class="torrent-job__identity">
                         <span class="torrent-job__icon" aria-hidden="true"><svg class="icon"><use href="#i-download"></use></svg></span>
-                        <div>
+                        <div class="torrent-job__title">
                             <h3>{{ job.name }}</h3>
-                            <span class="chip chip--blue" data-job-status>{{ job.status_text }}</span>
+                            <span class="chip chip--blue torrent-job__badge" data-job-status>{{ job.status_text }}</span>
                         </div>
                     </div>
                     <p class="torrent-job__size" data-job-size>{% if job.total_bytes %}{{ job.total_bytes|filesizeformat }}{% else %}Size unknown{% endif %}</p>
@@ -177,12 +152,40 @@
                 <li>Downloads are serialized across all customers on this server. You can reorder, pause, resume, retry, or remove your own jobs.</li>
                 <li>Every downloaded file is listed on its card and can be saved separately. Audio and video files also open in the browser player.</li>
                 <li>Files are private to your account and are removed from the server 48 hours after the download finishes, or when you remove the job.</li>
+                <li><strong>To pull finished downloads from the server to your phone or Android TV box automatically, use the u9 Torrent Sync for Android 7+ app (<a href="#android-app">download it below</a>).</strong></li>
             </ul>
+        </div>
+    </div>
+</section>
+
+<section id="android-app" class="paper-section paper-section--tight" aria-labelledby="torrent-android-title">
+    <div class="wrap">
+        <div class="panel torrent-android">
+            <div class="torrent-android__copy">
+                <div class="torrent-android__head">
+                    <h2 id="torrent-android-title">u9 Torrent Sync for Android 7+</h2>
+                    <a class="btn btn--red" href="{{ android_apk_url }}" download>
+                        <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+                        Download the APK
+                    </a>
+                </div>
+                <p>Sign in once with your u9.by login. Every minute the app checks for finished torrents, downloads their files one by one to <code>Download/u9-torrents</code> on your phone (or to any folder you pick in the app), and then tells u9.by to delete the torrent, its files, and its Fileshare entries. While the app is online, the next queued torrent starts only after the previous one has reached your phone.</p>
+                <p class="chip chip--blue torrent-android__status" role="status">
+                    {% if device and device_active %}
+                    Your phone checked in {{ device.last_seen_at|timesince }} ago &middot; {{ device.delivered_count }} torrent{{ device.delivered_count|pluralize }} delivered.
+                    {% elif device %}
+                    Your phone last checked in {{ device.last_seen_at|timesince }} ago. The queue runs normally until it is back online.
+                    {% else %}
+                    No phone connected yet.
+                    {% endif %}
+                </p>
+            </div>
+            <p class="hint torrent-android__hint">Direct link: <a href="{{ android_apk_url }}">{{ request.scheme }}://{{ request.get_host }}{{ android_apk_url }}</a>. Allow installs from your browser when Android asks, then open the app and sign in.</p>
         </div>
     </div>
 </section>
 {% endblock %}
 
 {% block Scripts %}
-<script src="{% static 'desk/torrent.js' %}?v=20270102" defer></script>
+<script src="{% static 'desk/torrent.js' %}?v=20270102b" defer></script>
 {% endblock %}

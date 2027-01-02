@@ -11,6 +11,9 @@ django.setup()
 from polls.geolocation import location_for_ip
 from polls.models import Leads
 
+ROBOT_LOG_PATH = 'locationsrobot.txt'
+ROBOT_LOG_MAX_LINES = 10
+
 
 def process_notifications(batch_size=250):
     started_at = datetime.now()
@@ -27,12 +30,28 @@ def process_notifications(batch_size=250):
         updated += 1
     message = f'{updated} click locations updated at {started_at:%Y-%m-%d %H:%M:%S}'
     print(message)
+    append_robot_log(message)
+    return updated
+
+
+def append_robot_log(message, path=ROBOT_LOG_PATH, max_lines=ROBOT_LOG_MAX_LINES):
+    """Append a line to the robot log, keeping only the newest ``max_lines`` entries."""
     try:
-        with open('locationsrobot.txt', 'a', encoding='utf-8') as log_file:
-            log_file.write(message + '\n')
+        with open(path, 'r', encoding='utf-8', errors='replace') as log_file:
+            lines = [line.rstrip('\n') for line in log_file if line.strip()]
+    except FileNotFoundError:
+        lines = []
+    except OSError:
+        return
+    lines.append(message)
+    lines = lines[-max_lines:]
+    tmp_path = f'{path}.tmp'
+    try:
+        with open(tmp_path, 'w', encoding='utf-8') as tmp_file:
+            tmp_file.write('\n'.join(lines) + '\n')
+        os.replace(tmp_path, path)
     except OSError:
         pass
-    return updated
 
 
 def run():

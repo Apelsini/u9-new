@@ -242,7 +242,8 @@ point there).
 cPanel -> **Cron Jobs**. Always run with the virtualenv Python and `cd` into the project first
 (cron starts in the home directory). Example commands (replace `/home/uby` and the Python version
 with your values). New clicks do not depend on a cron job; the following `setlocation_records.py`
-entry is optional and only backfills older click records missing city/country:
+entry is optional and only backfills older click records missing city/country. It keeps only the
+newest 10 entries in `locationsrobot.txt` (shown in the admin profile), trimming older lines on each run:
 
 ```cron
 * * * * * cd /home/uby/website4 && /home/uby/virtualenv/website4/3.12/bin/python notify.py >> /home/uby/logs/notify.log 2>&1

@@ -95,6 +95,11 @@ final class Api {
 
     /** Opens a GET request; a positive {@code rangeStart} asks the server to resume from that byte. */
     HttpURLConnection open(String pathOrUrl, long rangeStart) throws IOException {
+        return open(pathOrUrl, rangeStart, -1);
+    }
+
+    /** Like {@link #open(String, long)}, but a non-negative {@code rangeEnd} (inclusive) caps the answer to one chunk. */
+    HttpURLConnection open(String pathOrUrl, long rangeStart, long rangeEnd) throws IOException {
         URL url = new URL(pathOrUrl.startsWith("/") ? base + pathOrUrl : pathOrUrl);
         if (!"https".equals(url.getProtocol()) || !url.getHost().equalsIgnoreCase(new URL(base).getHost())) {
             throw new IOException("Refusing to send credentials to " + url.getHost());
@@ -107,7 +112,10 @@ final class Api {
         connection.setRequestProperty("Accept", "application/json, */*");
         connection.setRequestProperty("Accept-Encoding", "identity");
         connection.setRequestProperty("User-Agent", "u9-torrent-sync/" + BuildInfo.VERSION_NAME);
-        if (rangeStart > 0) connection.setRequestProperty("Range", "bytes=" + rangeStart + "-");
+        if (rangeStart > 0 || rangeEnd >= 0) {
+            connection.setRequestProperty("Range",
+                    "bytes=" + rangeStart + "-" + (rangeEnd >= 0 ? String.valueOf(rangeEnd) : ""));
+        }
         return connection;
     }
 }

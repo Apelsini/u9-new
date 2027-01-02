@@ -12,7 +12,7 @@ SDK="${ANDROID_SDK:-/tmp/android/sdk}"
 JAVA_HOME="${JAVA_HOME:-/tmp/android/jdk}"
 BUILD_TOOLS="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
 PLATFORM="$SDK/platforms/android-34/android.jar"
-VERSION_CODE="${VERSION_CODE:-3}"
+VERSION_CODE="${VERSION_CODE:-4}"
 VERSION_NAME="$(sed -n 's/.*VERSION_NAME = "\(.*\)";/\1/p' "$HERE/src/by/u9/torrentsync/BuildInfo.java")"
 OUT="$HERE/build"
 KEYSTORE_DIR="$HERE/keystore"
@@ -24,8 +24,10 @@ mkdir -p "$OUT/compiled" "$OUT/gen" "$OUT/classes" "$OUT/dex"
 
 echo "==> Resources"
 "$BUILD_TOOLS/aapt2" compile --dir "$HERE/res" -o "$OUT/compiled/res.zip"
-"$BUILD_TOOLS/aapt2" link "$OUT/compiled/res.zip" \
+"$BUILD_TOOLS/aapt2" compile --dir "$HERE/third_party/filepicker/res" -o "$OUT/compiled/filepicker.zip"
+"$BUILD_TOOLS/aapt2" link "$OUT/compiled/res.zip" "$OUT/compiled/filepicker.zip" \
   -I "$PLATFORM" \
+  --extra-packages com.github.angads25.filepicker \
   --manifest "$HERE/AndroidManifest.xml" \
   --min-sdk-version 24 --target-sdk-version 34 \
   --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
@@ -33,7 +35,7 @@ echo "==> Resources"
   -o "$OUT/unsigned.apk"
 
 echo "==> Java"
-find "$HERE/src" "$OUT/gen" -name '*.java' > "$OUT/sources.txt"
+find "$HERE/src" "$HERE/third_party/filepicker/java" "$OUT/gen" -name '*.java' > "$OUT/sources.txt"
 "$JAVA_HOME/bin/javac" --release 8 -encoding UTF-8 \
   -classpath "$PLATFORM" -d "$OUT/classes" @"$OUT/sources.txt"
 

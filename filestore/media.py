@@ -79,10 +79,10 @@ def media_response(request, opener, size, content_type, filename):
     return _ranged_response(request, opener, size, content_type, filename, as_attachment=False)
 
 
-def download_response(request, path, filename):
+def download_response(request, path, filename, content_type='application/octet-stream'):
     """Stream a file as a resumable download (HTTP ranges) instead of one huge response body."""
     response = _ranged_response(
-        request, lambda: path.open('rb'), path.stat().st_size, 'application/octet-stream', filename,
+        request, lambda: path.open('rb'), path.stat().st_size, content_type, filename,
         as_attachment=True,
     )
     del response['Content-Security-Policy']

@@ -162,6 +162,12 @@ def _log_status(job_pk, status):
     )
 
 
+def _wanted_bytes(status, torrent_info):
+    """Size of the selected files; libtorrent reports total_wanted as 0 until the torrent is checked."""
+    wanted = int(status.total_wanted or 0)
+    return wanted if wanted > 0 else int(torrent_info.total_size())
+
+
 def _pause_if_low_space(handle, job_pk, remaining_bytes, max_age):
     """Pause the job with a warning when the rest of the download does not fit on disk."""
     try:
@@ -200,7 +206,7 @@ def _process_job(session, libtorrent, job, poll_seconds):
             'storage_mode': libtorrent.storage_mode_t.storage_mode_sparse,
         })
         status = handle.status()
-        total_wanted = int(status.total_wanted)
+        total_wanted = _wanted_bytes(status, torrent_info)
         if total_wanted > MAX_DOWNLOAD_BYTES:
             raise ValueError('This torrent exceeds the 50 GB per-job storage limit.')
         TorrentJob.objects.filter(pk=job.pk).update(
@@ -231,7 +237,7 @@ def _process_job(session, libtorrent, job, poll_seconds):
                     fresh = last_disk_check is None
                     last_disk_check = now
                     status = handle.status()
-                    remaining = int(status.total_wanted) - int(status.total_wanted_done)
+                    remaining = _wanted_bytes(status, torrent_info) - int(status.total_wanted_done)
                     max_age = 0 if fresh else DISK_USAGE_CACHE_SECONDS
                     if _pause_if_low_space(handle, current.pk, remaining, max_age=max_age):
                         time.sleep(poll_seconds)
@@ -254,7 +260,7 @@ def _process_job(session, libtorrent, job, poll_seconds):
             TorrentJob.objects.filter(pk=current.pk).update(
                 download_progress=progress,
                 download_rate=download_rate,
-                total_bytes=int(status.total_wanted),
+                total_bytes=_wanted_bytes(status, torrent_info),
                 updated_at=timezone.now(),
             )
             if progress >= 100:

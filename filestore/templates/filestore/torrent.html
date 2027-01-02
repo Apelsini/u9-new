@@ -110,11 +110,10 @@
                             <span class="chip chip--blue" data-job-status>{{ job.get_status_display }}</span>
                         </div>
                     </div>
-                    <p class="torrent-job__size">{% if job.total_bytes %}{{ job.total_bytes|filesizeformat }}{% else %}Size unknown{% endif %}</p>
+                    <p class="torrent-job__size" data-job-size>{% if job.total_bytes %}{{ job.total_bytes|filesizeformat }}{% else %}Size unknown{% endif %}</p>
                 </div>
 
                 <p class="torrent-job__message" data-job-message>{{ job.error_message }}</p>
-                <p class="torrent-job__status" data-job-status-text>{{ job.status_text }}</p>
                 <dl class="torrent-job__timing" data-job-timing hidden></dl>
 
                 <div class="torrent-job__progress">
@@ -185,5 +184,5 @@
 {% endblock %}
 
 {% block Scripts %}
-<script src="{% static 'desk/torrent.js' %}?v=20270101" defer></script>
+<script src="{% static 'desk/torrent.js' %}?v=20270102" defer></script>
 {% endblock %}

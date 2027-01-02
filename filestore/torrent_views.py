@@ -125,7 +125,6 @@ def torrent_page(request):
     )
     jobs = [release_legacy_archive(job) for job in _jobs_for(request.user)]
     for job in jobs:
-        job.status_text = _status_text(job)
         job.files = torrent_file_entries(job)
     pending_count = sum(job.status in (
         TorrentJob.QUEUED, TorrentJob.PAUSED, TorrentJob.DOWNLOADING,

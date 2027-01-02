@@ -21,6 +21,7 @@ final class Store {
     static final String PREFS = "u9sync";
     static final String KEY_STATUS = "status";
     static final String KEY_PROGRESS = "progress";
+    static final String KEY_LANGUAGE = "language";
     static final String DEFAULT_SERVER = "https://u9.by";
 
     private static final String KEY_ALIAS = "u9sync-password";
@@ -31,6 +32,8 @@ final class Store {
     private static final String KEY_TARGET_TREE = "target_tree";
     private static final String KEY_TARGET_PATH = "target_path";
     private static final String DONE_PREFIX = "done_";
+    private static final String STARTED_PREFIX = "started_";
+    private static final String PENDING_PREFIX = "pending_";
 
     private final SharedPreferences prefs;
 
@@ -141,8 +144,47 @@ final class Store {
         prefs.edit().putStringSet(DONE_PREFIX + jobId, done).commit();
     }
 
+    /** Files whose download has begun, so a leftover file with the same name is resumed only when it is ours. */
+    boolean fileStarted(long jobId, String path) {
+        return prefs.getStringSet(STARTED_PREFIX + jobId, new HashSet<String>()).contains(path);
+    }
+
+    void markFileStarted(long jobId, String path) {
+        Set<String> started = new HashSet<>(prefs.getStringSet(STARTED_PREFIX + jobId, new HashSet<String>()));
+        if (started.add(path)) prefs.edit().putStringSet(STARTED_PREFIX + jobId, started).commit();
+    }
+
+    /** The unfinished Download/u9-torrents item (Android 10+) that holds the bytes received so far. */
+    String pendingUri(long jobId, String path) {
+        return prefs.getString(pendingKey(jobId, path), null);
+    }
+
+    void setPendingUri(long jobId, String path, String uri) {
+        SharedPreferences.Editor editor = prefs.edit();
+        if (uri == null) editor.remove(pendingKey(jobId, path));
+        else editor.putString(pendingKey(jobId, path), uri);
+        editor.commit();
+    }
+
     void clearJob(long jobId) {
-        prefs.edit().remove(DONE_PREFIX + jobId).commit();
+        SharedPreferences.Editor editor = prefs.edit().remove(DONE_PREFIX + jobId).remove(STARTED_PREFIX + jobId);
+        String pending = PENDING_PREFIX + jobId + "_";
+        for (String key : prefs.getAll().keySet()) {
+            if (key.startsWith(pending)) editor.remove(key);
+        }
+        editor.commit();
+    }
+
+    private static String pendingKey(long jobId, String path) {
+        return PENDING_PREFIX + jobId + "_" + Integer.toHexString(path.hashCode());
+    }
+
+    String language() {
+        return prefs.getString(KEY_LANGUAGE, null);
+    }
+
+    void setLanguage(String code) {
+        prefs.edit().putString(KEY_LANGUAGE, code).apply();
     }
 
     private static SecretKey key() throws Exception {

@@ -1,37 +1,27 @@
 package by.u9.torrentsync;
 
-import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
-import android.content.ContentResolver;
-import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
-import android.content.UriPermission;
-import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
-import android.media.MediaScannerConnection;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.Build;
-import android.os.Environment;
 import android.os.IBinder;
 import android.os.PowerManager;
 import android.os.SystemClock;
-import android.provider.MediaStore;
 import android.webkit.MimeTypeMap;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -47,8 +37,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Foreground service that polls u9.by every minute, downloads finished torrents file by file
- * (resuming interrupted files with HTTP ranges) into Download/u9-torrents, and then reports
- * each torrent as delivered so the server deletes it and starts the next one.
+ * (resuming interrupted files with HTTP ranges) straight into the folder the user picked, or into
+ * Download/u9-torrents, and then reports each torrent as delivered so the server deletes it and
+ * starts the next one.
  */
 public final class SyncService extends Service {
     static final String ACTION_SYNC_NOW = "by.u9.torrentsync.SYNC_NOW";
@@ -86,19 +77,23 @@ public final class SyncService extends Service {
         }
     }
 
+    /** Text in the language currently chosen in the app (it can change while the service keeps running). */
+    private String t(int id, Object... args) {
+        return Lang.get(this, id, args);
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
         store = new Store(this);
         EventLog.init(this);
-        EventLog.add("Служба запущена: версия " + BuildInfo.VERSION_NAME + ", Android API " + Build.VERSION.SDK_INT
-                + ", куда сохранять: " + targetDescription());
+        EventLog.add(t(R.string.log_service_started, BuildInfo.VERSION_NAME, Build.VERSION.SDK_INT, targetDescription()));
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(
-                    CHANNEL_ID, getString(R.string.channel_name), NotificationManager.IMPORTANCE_LOW);
+                    CHANNEL_ID, t(R.string.channel_name), NotificationManager.IMPORTANCE_LOW);
             getSystemService(NotificationManager.class).createNotificationChannel(channel);
         }
-        Notification notification = buildNotification("Запуск…", -1);
+        Notification notification = buildNotification(t(R.string.notification_starting), -1);
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         } else {
@@ -116,9 +111,9 @@ public final class SyncService extends Service {
         }
         if (intent != null && ACTION_SYNC_NOW.equals(intent.getAction()) && executor != null) {
             if (syncing.get()) {
-                EventLog.add("«Проверить сейчас»: проверка или скачивание уже идёт, ждите его окончания.");
+                EventLog.add(t(R.string.log_sync_now_busy));
             } else {
-                EventLog.add("«Проверить сейчас»: запускаю проверку.");
+                EventLog.add(t(R.string.log_sync_now_start));
                 executor.execute(this::syncSafely);
             }
         }
@@ -141,9 +136,10 @@ public final class SyncService extends Service {
         PowerManager.WakeLock wakeLock = null;
         WifiManager.WifiLock wifiLock = null;
         try {
+            removeLegacyPartials();
             String password = store.password();
             if (!store.hasCredentials() || password == null) {
-                report("Войдите в приложение заново.", -1);
+                report(t(R.string.status_sign_in_again), -1);
                 stopSelf();
                 return;
             }
@@ -152,12 +148,13 @@ public final class SyncService extends Service {
             JSONArray jobs = response.getJSONArray("jobs");
             int pending = response.optInt("pending_on_server", 0);
             if (jobs.length() == 0) {
-                String waiting = pending > 0 ? "На сервере качается торрентов: " + pending + ". " : "Готовых торрентов нет. ";
-                report(waiting + "Проверено в " + now() + ".", -1);
+                report(pending > 0
+                        ? t(R.string.status_idle_pending, pending, now())
+                        : t(R.string.status_idle, now()), -1);
                 return;
             }
             if (store.unmeteredOnly() && isMetered()) {
-                report("Готово торрентов: " + jobs.length() + ". Ждём Wi-Fi (проверено в " + now() + ").", -1);
+                report(t(R.string.status_waiting_wifi, jobs.length(), now()), -1);
                 return;
             }
             PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
@@ -173,21 +170,20 @@ public final class SyncService extends Service {
             for (int i = 0; i < jobs.length(); i++) {
                 processJob(api, jobs.getJSONObject(i));
             }
-            report("Все торренты перекачаны (" + now() + ").", -1);
+            report(t(R.string.status_all_done, now()), -1);
         } catch (Api.HttpError e) {
             if (e.code == 401 || e.code == 403) {
                 store.signOut();
-                report(e.code == 401 ? "Логин или пароль больше не подходят. Войдите заново."
-                        : "У учётной записи нет доступа к торрентам.", -1);
+                report(e.code == 401 ? t(R.string.status_login_invalid) : t(R.string.status_no_access), -1);
                 stopSelf();
             } else {
-                if (!e.detail.isEmpty()) EventLog.add("Подробности ответа " + e.code + ": " + e.detail);
-                report("Сервер ответил " + e.code + " (" + now() + "). Повтор через минуту.", -1);
+                if (!e.detail.isEmpty()) EventLog.add(t(R.string.log_response_details, e.code, e.detail));
+                report(t(R.string.status_server_error, e.code, now()), -1);
             }
         } catch (WaitingForUnmeteredNetwork e) {
-            report("Сеть стала лимитной — скачивание приостановлено до Wi-Fi.", -1);
+            report(t(R.string.status_metered), -1);
         } catch (Exception e) {
-            report("Ошибка: " + describe(e) + " (" + now() + "). Повтор через минуту.", -1);
+            report(t(R.string.status_error, describe(e), now()), -1);
         } finally {
             if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
             if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
@@ -201,21 +197,21 @@ public final class SyncService extends Service {
         for (int attempt = 0; attempt < delaysMs.length; attempt++) {
             if (delaysMs[attempt] > 0) Thread.sleep(delaysMs[attempt]);
             boolean lastAttempt = attempt == delaysMs.length - 1;
-            EventLog.add("GET " + Api.JOBS + "?files=0 (попытка " + (attempt + 1) + " из " + delaysMs.length + ")");
+            EventLog.add(t(R.string.log_get_jobs, Api.JOBS, attempt + 1, delaysMs.length));
             try {
                 JSONObject response = api.getJson(Api.JOBS + "?files=0");
-                EventLog.add("Ответ 200: готовых торрентов " + response.getJSONArray("jobs").length()
-                        + ", на сервере ещё качается " + response.optInt("pending_on_server", 0));
+                EventLog.add(t(R.string.log_jobs_ok, response.getJSONArray("jobs").length(),
+                        response.optInt("pending_on_server", 0)));
                 return response;
             } catch (Api.HttpError e) {
-                EventLog.add("Ответ сервера: HTTP " + e.code);
+                EventLog.add(t(R.string.log_http, e.code));
                 if (!e.isTransient() || lastAttempt) throw e;
             } catch (IOException e) {
-                EventLog.add("Сетевая ошибка: " + describe(e));
+                EventLog.add(t(R.string.log_network_error, describe(e)));
                 if (lastAttempt) throw e;
             }
         }
-        throw new IOException("нет ответа");
+        throw new IOException(t(R.string.err_no_response));
     }
 
     private void processJob(Api api, JSONObject job) throws Exception {
@@ -224,8 +220,7 @@ public final class SyncService extends Service {
         long total = Math.max(1, job.optLong("total_bytes", 1));
         JSONArray inlineFiles = job.optJSONArray("files");
         int fileCount = job.optInt("file_count", inlineFiles == null ? 0 : inlineFiles.length());
-        EventLog.add("Торрент «" + jobName + "»: файлов " + fileCount + ", всего " + formatBytes(total)
-                + ". Качаю по одному файлу из очереди.");
+        EventLog.add(t(R.string.log_torrent_info, jobName, fileCount, Lang.bytes(this, total)));
         Set<String> done = store.doneFiles(jobId);
         long doneBytes = 0;
         int index = 0;
@@ -242,9 +237,8 @@ public final class SyncService extends Service {
                     doneBytes += size;
                     continue;
                 }
-                String label = jobName + " — файл " + index + " из " + fileCount;
-                File temp = downloadWithRetry(api, job, file, doneBytes, total, label);
-                publish(temp, jobName, path);
+                String label = t(R.string.label_file_of, jobName, index, fileCount);
+                downloadWithRetry(api, job, file, doneBytes, total, label);
                 store.markFileDone(jobId, path);
                 doneBytes += size;
                 pause(300);
@@ -253,7 +247,7 @@ public final class SyncService extends Service {
             if (inlineFiles != null || offset >= fileCount) break;
         }
         if (index < fileCount) {
-            throw new IOException("получено файлов " + index + " из " + fileCount + ", торрент не закрываю");
+            throw new IOException(t(R.string.err_files_incomplete, index, fileCount));
         }
         try {
             api.getJson(job.getString("done_url"));
@@ -261,8 +255,7 @@ public final class SyncService extends Service {
             if (e.code != 404) throw e;
         }
         store.clearJob(jobId);
-        deleteRecursively(new File(workDir(), String.valueOf(jobId)));
-        report("Торрент «" + jobName + "» перекачан, сервер его удалил.", -1);
+        report(t(R.string.status_torrent_done, jobName), -1);
     }
 
     private JSONArray fetchFilesPage(Api api, JSONObject job, int offset) throws Exception {
@@ -272,43 +265,48 @@ public final class SyncService extends Service {
             if (delaysMs[attempt] > 0) Thread.sleep(delaysMs[attempt]);
             boolean lastAttempt = attempt == delaysMs.length - 1;
             try {
-                EventLog.add("GET список файлов, с позиции " + offset);
+                EventLog.add(t(R.string.log_get_files, offset));
                 return api.getJson(url).getJSONArray("files");
             } catch (Api.HttpError e) {
-                EventLog.add("Ответ сервера: HTTP " + e.code + (e.detail.isEmpty() ? "" : " — " + e.detail));
+                EventLog.add(e.detail.isEmpty()
+                        ? t(R.string.log_http, e.code)
+                        : t(R.string.log_http_detail, e.code, e.detail));
                 if (!e.isTransient() || lastAttempt) throw e;
             } catch (IOException e) {
-                EventLog.add("Сетевая ошибка: " + describe(e));
+                EventLog.add(t(R.string.log_network_error, describe(e)));
                 if (lastAttempt) throw e;
             }
         }
-        throw new IOException("нет ответа");
+        throw new IOException(t(R.string.err_no_response));
     }
 
     /** One file at a time; a busy server or a proxy answering 413/5xx only delays this file, it is retried with growing pauses. */
-    private File downloadWithRetry(Api api, JSONObject job, JSONObject file, long doneBytes, long total, String label)
+    private void downloadWithRetry(Api api, JSONObject job, JSONObject file, long doneBytes, long total, String label)
             throws Exception {
         long[] delaysMs = {0, 5_000, 15_000, 45_000, 90_000};
+        String path = file.getString("path");
         for (int attempt = 0; attempt < delaysMs.length; attempt++) {
             if (delaysMs[attempt] > 0) {
-                EventLog.add("Повтор через " + delaysMs[attempt] / 1000 + " с: «" + file.getString("path") + "»");
+                EventLog.add(t(R.string.log_retry_in, delaysMs[attempt] / 1000, path));
                 Thread.sleep(delaysMs[attempt]);
             }
             boolean lastAttempt = attempt == delaysMs.length - 1;
             try {
-                return downloadFile(api, job, file, doneBytes, total, label);
+                downloadFile(api, job, file, doneBytes, total, label);
+                return;
             } catch (WaitingForUnmeteredNetwork e) {
                 throw e;
             } catch (Api.HttpError e) {
-                EventLog.add("Файл «" + file.getString("path") + "»: HTTP " + e.code
-                        + (e.detail.isEmpty() ? "" : " — " + e.detail));
+                EventLog.add(e.detail.isEmpty()
+                        ? t(R.string.log_file_http, path, e.code)
+                        : t(R.string.log_file_http_detail, path, e.code, e.detail));
                 if (!e.isTransient() || lastAttempt) throw e;
             } catch (IOException e) {
-                EventLog.add("Файл «" + file.getString("path") + "»: " + describe(e));
+                EventLog.add(t(R.string.log_file_error, path, describe(e)));
                 if (lastAttempt) throw e;
             }
         }
-        throw new IOException("нет ответа");
+        throw new IOException(t(R.string.err_no_response));
     }
 
     private static void pause(long millis) {
@@ -319,80 +317,99 @@ public final class SyncService extends Service {
         }
     }
 
-    private File downloadFile(Api api, JSONObject job, JSONObject file, long doneBytes, long total, String label)
+    /**
+     * Writes the file straight into its final place. Whatever an interrupted attempt already stored
+     * there is kept and continued, so nothing is staged in the (possibly tiny) internal storage.
+     */
+    private void downloadFile(Api api, JSONObject job, JSONObject file, long doneBytes, long total, String label)
             throws Exception {
         long size = file.getLong("size");
-        File temp = new File(new File(workDir(), String.valueOf(job.getLong("id"))),
-                safeRelativePath(file.getString("path")) + ".part");
-        File parent = temp.getParentFile();
-        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
-            throw new IOException("Не удалось создать папку " + parent);
-        }
-        long have = temp.exists() ? temp.length() : 0;
-        if (have > size) {
-            temp.delete();
-            have = 0;
-        }
-        if (have < size || !temp.exists()) {
-            EventLog.add("Скачиваю «" + file.getString("path") + "» (" + formatBytes(size) + ")"
-                    + (have > 0 ? ", докачка с " + formatBytes(have) : ""));
-            boolean wholeBody = false;
-            while (have < size && !wholeBody) {
-                long chunkEnd = Math.min(size, have + chunkBytes) - 1;
-                HttpURLConnection connection = api.open(file.getString("url"), have, chunkEnd);
-                try {
-                    int code = connection.getResponseCode();
-                    boolean append;
-                    if (code == HttpURLConnection.HTTP_PARTIAL) {
-                        append = true;
-                    } else if (code == HttpURLConnection.HTTP_OK) {
-                        // The server ignored the range and sent the whole file.
-                        append = false;
-                        have = 0;
-                        wholeBody = true;
-                    } else if (code == 413 && chunkBytes > MIN_CHUNK_BYTES) {
-                        chunkBytes = Math.max(MIN_CHUNK_BYTES, chunkBytes / 2);
-                        EventLog.add("Сервер отклонил кусок (413), размер куска теперь " + formatBytes(chunkBytes));
-                        continue;
-                    } else {
-                        throw Api.failure(connection, code);
-                    }
-                    try (InputStream in = connection.getInputStream();
-                         OutputStream out = new FileOutputStream(temp, append)) {
-                        byte[] buffer = new byte[256 * 1024];
-                        int read;
-                        long lastNetworkCheck = SystemClock.elapsedRealtime();
-                        while ((read = in.read(buffer)) != -1) {
-                            out.write(buffer, 0, read);
-                            have += read;
-                            long nowMs = SystemClock.elapsedRealtime();
-                            if (nowMs - lastUiUpdate >= UI_UPDATE_MS) {
-                                lastUiUpdate = nowMs;
-                                int permille = (int) Math.min(1000, (doneBytes + have) * 1000 / total);
-                                report(label + "\n" + formatBytes(doneBytes + have) + " из " + formatBytes(total), permille);
-                            }
-                            if (nowMs - lastServerProgress >= SERVER_PROGRESS_MS) {
-                                lastServerProgress = nowMs;
-                                reportProgress(api, job, doneBytes + have);
-                            }
-                            if (nowMs - lastNetworkCheck >= 5_000) {
-                                lastNetworkCheck = nowMs;
-                                if (store.unmeteredOnly() && isMetered()) throw new WaitingForUnmeteredNetwork();
-                                if (!store.hasCredentials()) throw new IOException("Выполнен выход");
+        long jobId = job.getLong("id");
+        String path = file.getString("path");
+        Destination destination = Destination.create(this, store, jobId, job.optString("name", "torrent-" + jobId), path);
+        long have = destination.existingBytes();
+        if (have > size) have = 0;
+        if (have < size) {
+            EventLog.add(have > 0
+                    ? t(R.string.log_downloading_resume, path, Lang.bytes(this, size), Lang.bytes(this, have))
+                    : t(R.string.log_downloading, path, Lang.bytes(this, size)));
+            store.markFileStarted(jobId, path);
+            OutputStream out = null;
+            try {
+                boolean wholeBody = false;
+                while (have < size && !wholeBody) {
+                    long chunkStart = have;
+                    long chunkEnd = Math.min(size, have + chunkBytes) - 1;
+                    HttpURLConnection connection = api.open(file.getString("url"), have, chunkEnd);
+                    try {
+                        int code = connection.getResponseCode();
+                        if (code == HttpURLConnection.HTTP_PARTIAL) {
+                            if (out == null) out = destination.open(have > 0);
+                        } else if (code == HttpURLConnection.HTTP_OK) {
+                            // The server ignored the range and sent the whole file.
+                            if (out != null) out.close();
+                            out = destination.open(false);
+                            have = 0;
+                            wholeBody = true;
+                        } else if (code == 413 && chunkBytes > MIN_CHUNK_BYTES) {
+                            chunkBytes = Math.max(MIN_CHUNK_BYTES, chunkBytes / 2);
+                            EventLog.add(t(R.string.log_chunk_413, Lang.bytes(this, chunkBytes)));
+                            continue;
+                        } else {
+                            throw Api.failure(connection, code);
+                        }
+                        try (InputStream in = connection.getInputStream()) {
+                            byte[] buffer = new byte[256 * 1024];
+                            int read;
+                            long lastNetworkCheck = SystemClock.elapsedRealtime();
+                            while ((read = in.read(buffer)) != -1) {
+                                out.write(buffer, 0, read);
+                                have += read;
+                                long nowMs = SystemClock.elapsedRealtime();
+                                if (nowMs - lastUiUpdate >= UI_UPDATE_MS) {
+                                    lastUiUpdate = nowMs;
+                                    int permille = (int) Math.min(1000, (doneBytes + have) * 1000 / total);
+                                    report(label + "\n" + t(R.string.progress_text,
+                                            Lang.bytes(this, doneBytes + have), Lang.bytes(this, total)), permille);
+                                }
+                                if (nowMs - lastServerProgress >= SERVER_PROGRESS_MS) {
+                                    lastServerProgress = nowMs;
+                                    reportProgress(api, job, doneBytes + have);
+                                }
+                                if (nowMs - lastNetworkCheck >= 5_000) {
+                                    lastNetworkCheck = nowMs;
+                                    if (store.unmeteredOnly() && isMetered()) throw new WaitingForUnmeteredNetwork();
+                                    if (!store.hasCredentials()) throw new IOException(t(R.string.err_logged_out));
+                                }
                             }
                         }
+                        if (!wholeBody && have == chunkStart) throw new IOException(t(R.string.err_no_response));
+                    } finally {
+                        connection.disconnect();
                     }
-                } finally {
-                    connection.disconnect();
+                }
+                if (out != null) {
+                    OutputStream finished = out;
+                    out = null;
+                    finished.close();
+                }
+            } finally {
+                if (out != null) {
+                    try {
+                        out.close();
+                    } catch (IOException ignored) {
+                        // Bytes already written stay in place; the next attempt continues after them.
+                    }
                 }
             }
         }
-        if (temp.length() != size) {
-            throw new IOException("размер файла не совпал, докачаем");
+        if (have != size) {
+            throw new IOException(t(R.string.err_size_mismatch));
         }
-        EventLog.add("Файл скачан: «" + file.getString("path") + "»");
+        destination.finish();
+        EventLog.add(t(R.string.log_file_done, path));
+        EventLog.add(t(R.string.log_saved, destination.location()));
         reportProgress(api, job, doneBytes + size);
-        return temp;
     }
 
     private void reportProgress(Api api, JSONObject job, long bytes) {
@@ -406,108 +423,20 @@ public final class SyncService extends Service {
     /** Human readable destination: the picked folder, or Download/u9-torrents. */
     private String targetDescription() {
         String tree = store.targetTree();
-        if (tree != null) return TreeWriter.describe(Uri.parse(tree));
+        if (tree != null) return TreeWriter.describe(this, Uri.parse(tree));
         String path = store.targetPath();
-        return path != null ? PathTarget.describe(path) : "Download/" + FOLDER;
+        return path != null ? PathTarget.describe(this, path) : "Download/" + FOLDER;
     }
 
-    /** Moves a finished file into the picked folder, or into the public Download/u9-torrents/&lt;torrent&gt;/ folder. */
-    private void publish(File temp, String jobName, String relativePath) throws IOException {
-        String safeRelative = safeRelativePath(relativePath);
-        int slash = safeRelative.lastIndexOf('/');
-        String fileName = slash >= 0 ? safeRelative.substring(slash + 1) : safeRelative;
-        String torrentFolder = safeSegment(jobName) + (slash >= 0 ? "/" + safeRelative.substring(0, slash) : "");
-        String subFolder = FOLDER + "/" + torrentFolder;
-
-        String tree = store.targetTree();
-        if (tree != null) {
-            Uri treeUri = Uri.parse(tree);
-            if (!hasWriteGrant(treeUri)) {
-                throw new IOException("доступ к папке «" + TreeWriter.describe(treeUri)
-                        + "» потерян — выберите папку заново. Файл сохранён во временной папке приложения");
-            }
-            TreeWriter.copyInto(getContentResolver(), treeUri, torrentFolder, fileName, mimeType(fileName), temp);
-            temp.delete();
-            EventLog.add("Сохранён: " + TreeWriter.describe(treeUri) + "/" + torrentFolder + "/" + fileName);
-            return;
-        }
-
-        String targetPath = store.targetPath();
-        if (targetPath != null) {
-            if (PathTarget.needsAllFilesAccess()
-                    || (Build.VERSION.SDK_INT < 30
-                    && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED)) {
-                throw new IOException("нет доступа к памяти для папки «" + PathTarget.describe(targetPath)
-                        + "» — разрешите доступ к файлам в настройках приложения. Файл сохранён во временной папке приложения");
-            }
-            File directory = new File(PathTarget.directory(targetPath), torrentFolder);
-            if (!directory.isDirectory() && !directory.mkdirs()) {
-                throw new IOException("не удалось создать папку " + directory);
-            }
-            File target = uniqueFile(directory, fileName);
-            if (!temp.renameTo(target)) {
-                try (InputStream in = new FileInputStream(temp); OutputStream out = new FileOutputStream(target)) {
-                    copy(in, out);
-                }
-                temp.delete();
-            }
-            MediaScannerConnection.scanFile(this, new String[]{target.getAbsolutePath()}, null, null);
-            EventLog.add("Сохранён: " + target.getAbsolutePath());
-            return;
-        }
-
-        if (Build.VERSION.SDK_INT >= 29) {
-            ContentResolver resolver = getContentResolver();
-            ContentValues values = new ContentValues();
-            values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
-            values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType(fileName));
-            values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + subFolder);
-            values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-            Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-            if (uri == null) throw new IOException("Не удалось создать файл в Download");
-            try {
-                try (InputStream in = new FileInputStream(temp);
-                     OutputStream out = resolver.openOutputStream(uri)) {
-                    if (out == null) throw new IOException("Нет доступа к Download");
-                    copy(in, out);
-                }
-                values.clear();
-                values.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                resolver.update(uri, values, null, null);
-            } catch (IOException e) {
-                resolver.delete(uri, null, null);
-                throw e;
-            }
-            temp.delete();
-            EventLog.add("Сохранён: Download/" + subFolder + "/" + fileName);
-            return;
-        }
-
-        File directory = null;
-        if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) {
-            File candidate = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), subFolder);
-            if (candidate.isDirectory() || candidate.mkdirs()) directory = candidate;
-        } else {
-            EventLog.add("Нет разрешения на доступ к памяти — сохраняю в папку приложения. Разрешите доступ или выберите папку.");
-        }
-        if (directory == null) {
-            directory = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), subFolder);
-            if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Не удалось создать " + directory);
-        }
-        File target = uniqueFile(directory, fileName);
-        if (!temp.renameTo(target)) {
-            try (InputStream in = new FileInputStream(temp); OutputStream out = new FileOutputStream(target)) {
-                copy(in, out);
-            }
-            temp.delete();
-        }
-        MediaScannerConnection.scanFile(this, new String[]{target.getAbsolutePath()}, null, null);
-    }
-
-    private File workDir() {
+    /** Versions before 1.5 staged files in the app's own storage; that leftover can fill a small internal disk. */
+    private void removeLegacyPartials() {
         File base = getExternalFilesDir(null);
         if (base == null) base = getFilesDir();
-        return new File(base, "partial");
+        File legacy = new File(base, "partial");
+        if (!legacy.exists()) return;
+        long freed = sizeOf(legacy);
+        deleteRecursively(legacy);
+        if (freed > 0) EventLog.add(t(R.string.log_legacy_cleanup, Lang.bytes(this, freed)));
     }
 
     private boolean isMetered() {
@@ -515,13 +444,6 @@ public final class SyncService extends Service {
         if (connectivity == null) return true;
         NetworkInfo info = connectivity.getActiveNetworkInfo();
         return info == null || !info.isConnected() || connectivity.isActiveNetworkMetered();
-    }
-
-    private boolean hasWriteGrant(Uri treeUri) {
-        for (UriPermission permission : getContentResolver().getPersistedUriPermissions()) {
-            if (permission.getUri().equals(treeUri) && permission.isWritePermission()) return true;
-        }
-        return false;
     }
 
     private void report(String text, int progressPermille) {
@@ -540,7 +462,7 @@ public final class SyncService extends Service {
         PendingIntent content = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE);
         String firstLine = text.contains("\n") ? text.substring(0, text.indexOf('\n')) : text;
         builder.setSmallIcon(R.drawable.ic_notify)
-                .setContentTitle(getString(R.string.app_name))
+                .setContentTitle(t(R.string.app_name))
                 .setContentText(firstLine)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setContentIntent(content)
@@ -567,18 +489,7 @@ public final class SyncService extends Service {
         return out.length() == 0 ? "_" : out.toString();
     }
 
-    private static File uniqueFile(File directory, String name) {
-        File candidate = new File(directory, name);
-        int dot = name.lastIndexOf('.');
-        String stem = dot > 0 ? name.substring(0, dot) : name;
-        String extension = dot > 0 ? name.substring(dot) : "";
-        for (int counter = 2; candidate.exists(); counter++) {
-            candidate = new File(directory, stem + " (" + counter + ")" + extension);
-        }
-        return candidate;
-    }
-
-    private static String mimeType(String fileName) {
+    static String mimeType(String fileName) {
         int dot = fileName.lastIndexOf('.');
         if (dot >= 0) {
             String type = MimeTypeMap.getSingleton()
@@ -588,28 +499,17 @@ public final class SyncService extends Service {
         return "application/octet-stream";
     }
 
-    private static void copy(InputStream in, OutputStream out) throws IOException {
-        byte[] buffer = new byte[256 * 1024];
-        int read;
-        while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+    private static long sizeOf(File file) {
+        long size = file.isFile() ? file.length() : 0;
+        File[] children = file.listFiles();
+        if (children != null) for (File child : children) size += sizeOf(child);
+        return size;
     }
 
     private static void deleteRecursively(File file) {
         File[] children = file.listFiles();
         if (children != null) for (File child : children) deleteRecursively(child);
         file.delete();
-    }
-
-    static String formatBytes(long bytes) {
-        if (bytes < 1024) return bytes + " Б";
-        String[] units = {"КБ", "МБ", "ГБ", "ТБ"};
-        double value = bytes;
-        int unit = -1;
-        do {
-            value /= 1024;
-            unit++;
-        } while (value >= 1024 && unit < units.length - 1);
-        return String.format(Locale.getDefault(), "%.1f %s", value, units[unit]);
     }
 
     private static String now() {

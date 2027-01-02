@@ -5,6 +5,8 @@
     <color name="ink">#1F1F1F</color>
     <color name="muted">#5F5F5F</color>
     <color name="paper">#FAFAF7</color>
+    <color name="muted_button">#E0E0E0</color>
+    <color name="status_background">#FFEB3B</color>
     <color name="log_background">#000000</color>
     <color name="log_text">#FFFFFF</color>
     <color name="log_warning">#FFD54F</color>

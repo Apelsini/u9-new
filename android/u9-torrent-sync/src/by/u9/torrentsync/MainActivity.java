@@ -3,10 +3,13 @@ package by.u9.torrentsync;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.UriPermission;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -72,6 +75,29 @@ public final class MainActivity extends Activity {
             (prefs, key) -> runOnUiThread(this::renderStatus);
 
     @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Lang.wrap(base));
+    }
+
+    private void chooseLanguage(String code) {
+        if (code.equals(Lang.active(this))) return;
+        store.setLanguage(code);
+        recreate();
+    }
+
+    private void renderLanguage() {
+        boolean russian = Lang.RU.equals(Lang.active(this));
+        styleLanguageButton(findViewById(R.id.lang_ru), russian);
+        styleLanguageButton(findViewById(R.id.lang_en), !russian);
+    }
+
+    private void styleLanguageButton(Button button, boolean selected) {
+        button.setBackgroundTintList(ColorStateList.valueOf(getColor(selected ? R.color.brand : R.color.muted_button)));
+        button.setTextColor(getColor(selected ? android.R.color.white : R.color.ink));
+        button.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
@@ -87,7 +113,9 @@ public final class MainActivity extends Activity {
             return false;
         });
         findViewById(R.id.choose_folder).setOnClickListener(v -> chooseFolder());
-        findViewById(R.id.reset_folder).setOnClickListener(v -> resetFolder());
+        findViewById(R.id.lang_ru).setOnClickListener(v -> chooseLanguage(Lang.RU));
+        findViewById(R.id.lang_en).setOnClickListener(v -> chooseLanguage(Lang.EN));
+        renderLanguage();
         statusPanel = findViewById(R.id.status_panel);
         server = findViewById(R.id.server);
         username = findViewById(R.id.username);
@@ -213,7 +241,7 @@ public final class MainActivity extends Activity {
         try {
             startActivityForResult(intent, REQUEST_FOLDER);
         } catch (Exception e) {
-            EventLog.add("Стандартный выбор папки недоступен: " + e.getMessage());
+            EventLog.add(getString(R.string.log_system_chooser_missing, String.valueOf(e.getMessage())));
             showFallbackChooser();
         }
     }
@@ -221,11 +249,11 @@ public final class MainActivity extends Activity {
     /** Devices without a folder chooser: find the folder from a saved placeholder file, or take a typed path. */
     private void showFallbackChooser() {
         new AlertDialog.Builder(this)
-                .setTitle("Выбор папки")
-                .setMessage("На устройстве нет приложения для выбора папки. Можно указать папку другим способом.")
-                .setPositiveButton("Сохранить reserve.txt в нужной папке", (d, w) -> saveReserveFile())
-                .setNeutralButton("Ввести путь", (d, w) -> askPath())
-                .setNegativeButton("Отмена", null)
+                .setTitle(R.string.fallback_title)
+                .setMessage(R.string.fallback_message)
+                .setPositiveButton(R.string.fallback_reserve, (d, w) -> saveReserveFile())
+                .setNeutralButton(R.string.fallback_path, (d, w) -> askPath())
+                .setNegativeButton(R.string.cancel, null)
                 .show();
     }
 
@@ -237,29 +265,29 @@ public final class MainActivity extends Activity {
         try {
             startActivityForResult(intent, REQUEST_RESERVE_FILE);
         } catch (Exception e) {
-            EventLog.add("Сохранение файла тоже недоступно: " + e.getMessage());
-            Toast.makeText(this, "Нет и окна сохранения файла. Введите путь вручную.", Toast.LENGTH_LONG).show();
+            EventLog.add(getString(R.string.log_reserve_unavailable, String.valueOf(e.getMessage())));
+            Toast.makeText(this, R.string.reserve_no_dialog, Toast.LENGTH_LONG).show();
             askPath();
         }
     }
 
     private void askPath() {
         EditText input = new EditText(this);
-        input.setHint("Movies/Torrents или /storage/emulated/0/Movies");
+        input.setHint(R.string.path_hint);
         input.setSingleLine(true);
         new AlertDialog.Builder(this)
-                .setTitle("Путь к папке")
-                .setMessage("Папка во внутренней памяти; если её нет, она будет создана.")
+                .setTitle(R.string.path_title)
+                .setMessage(R.string.path_message)
                 .setView(input)
-                .setPositiveButton("Готово", (d, w) -> {
+                .setPositiveButton(R.string.done, (d, w) -> {
                     String path = PathTarget.fromTypedText(input.getText().toString());
                     if (path == null) {
-                        Toast.makeText(this, "Не удалось понять путь. Пример: Movies/Torrents", Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, R.string.path_bad, Toast.LENGTH_LONG).show();
                         return;
                     }
                     applyPathTarget(path);
                 })
-                .setNegativeButton("Отмена", null)
+                .setNegativeButton(R.string.cancel, null)
                 .show();
     }
 
@@ -267,8 +295,8 @@ public final class MainActivity extends Activity {
         String path = PathTarget.fromSavedFile(getContentResolver(), saved);
         removePlaceholder(saved);
         if (path == null) {
-            EventLog.add("Не удалось определить папку по сохранённому файлу: " + saved);
-            Toast.makeText(this, "Не удалось определить папку по файлу. Введите путь вручную.", Toast.LENGTH_LONG).show();
+            EventLog.add(getString(R.string.log_reserve_unknown, String.valueOf(saved)));
+            Toast.makeText(this, R.string.reserve_unknown_folder, Toast.LENGTH_LONG).show();
             askPath();
             return;
         }
@@ -282,7 +310,7 @@ public final class MainActivity extends Activity {
             try {
                 getContentResolver().delete(saved, null, null);
             } catch (Exception ignored) {
-                EventLog.add("Пустой файл reserve.txt можно удалить вручную.");
+                EventLog.add(getString(R.string.log_reserve_delete_manually));
             }
         }
     }
@@ -291,7 +319,7 @@ public final class MainActivity extends Activity {
         String oldTree = store.targetTree();
         if (oldTree != null) releaseGrant(Uri.parse(oldTree));
         store.setTargetPath(path);
-        EventLog.add(getString(R.string.folder_picked, PathTarget.describe(path)));
+        EventLog.add(getString(R.string.folder_picked, PathTarget.describe(this, path)));
         requestRuntimePermissions();
         if (PathTarget.needsAllFilesAccess()) requestAllFilesAccess();
         renderFolder();
@@ -299,7 +327,7 @@ public final class MainActivity extends Activity {
 
     /** Opens the "All files access" settings; returns false when the device has no such screen. */
     private boolean requestAllFilesAccess() {
-        Toast.makeText(this, "Разрешите приложению доступ ко всем файлам, затем снова нажмите «Выбрать папку».", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, R.string.allfiles_toast, Toast.LENGTH_LONG).show();
         try {
             startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                     Uri.parse("package:" + getPackageName())));
@@ -309,7 +337,7 @@ public final class MainActivity extends Activity {
                 startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
                 return true;
             } catch (Exception ignored) {
-                EventLog.add("Не удалось открыть настройки доступа к файлам: " + e.getMessage());
+                EventLog.add(getString(R.string.log_allfiles_unavailable, String.valueOf(e.getMessage())));
                 return false;
             }
         }
@@ -322,13 +350,13 @@ public final class MainActivity extends Activity {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 onReserveFileSaved(data.getData());
             } else {
-                EventLog.add("Сохранение reserve.txt отменено.");
+                EventLog.add(getString(R.string.log_reserve_cancelled));
             }
             return;
         }
         if (requestCode != REQUEST_FOLDER) return;
         if (resultCode != RESULT_OK || data == null || data.getData() == null) {
-            EventLog.add("Выбор папки отменён.");
+            EventLog.add(getString(R.string.log_folder_cancelled));
             return;
         }
         Uri tree = data.getData();
@@ -336,26 +364,17 @@ public final class MainActivity extends Activity {
             getContentResolver().takePersistableUriPermission(tree,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             if (!TreeWriter.canCreate(getContentResolver(), tree)) {
-                throw new IllegalStateException("в эту папку нельзя записывать, выберите другую");
+                throw new IllegalStateException(getString(R.string.folder_read_only));
             }
         } catch (Exception e) {
-            EventLog.add("Папка не подошла: " + e.getMessage());
-            Toast.makeText(this, "Эта папка не подходит: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            EventLog.add(getString(R.string.log_folder_rejected, String.valueOf(e.getMessage())));
+            Toast.makeText(this, getString(R.string.folder_bad_toast, String.valueOf(e.getMessage())), Toast.LENGTH_LONG).show();
             return;
         }
         String old = store.targetTree();
         if (old != null && !old.equals(tree.toString())) releaseGrant(Uri.parse(old));
         store.setTargetTree(tree.toString());
-        EventLog.add(getString(R.string.folder_picked, TreeWriter.describe(tree)));
-        renderFolder();
-    }
-
-    private void resetFolder() {
-        String old = store.targetTree();
-        if (old != null) releaseGrant(Uri.parse(old));
-        store.setTargetTree(null);
-        store.setTargetPath(null);
-        EventLog.add("Папка сброшена: файлы снова сохраняются в Download/" + SyncService.FOLDER);
+        EventLog.add(getString(R.string.folder_picked, TreeWriter.describe(this, tree)));
         renderFolder();
     }
 
@@ -372,9 +391,9 @@ public final class MainActivity extends Activity {
         String tree = store.targetTree();
         String path = store.targetPath();
         if (tree == null && path != null) {
-            String text = getString(R.string.folder_custom, PathTarget.describe(path));
+            String text = getString(R.string.folder_custom, PathTarget.describe(this, path));
             targetFolder.setText(PathTarget.needsAllFilesAccess()
-                    ? text + "\nНужно разрешить «Доступ ко всем файлам» в настройках приложения." : text);
+                    ? text + "\n" + getString(R.string.folder_needs_allfiles) : text);
             return;
         }
         if (tree == null) {
@@ -386,7 +405,7 @@ public final class MainActivity extends Activity {
         for (UriPermission permission : getContentResolver().getPersistedUriPermissions()) {
             if (permission.getUri().equals(uri) && permission.isWritePermission()) granted = true;
         }
-        String text = getString(R.string.folder_custom, TreeWriter.describe(uri));
+        String text = getString(R.string.folder_custom, TreeWriter.describe(this, uri));
         targetFolder.setText(granted ? text : text + "\n" + getString(R.string.folder_no_access));
     }
 
@@ -402,12 +421,17 @@ public final class MainActivity extends Activity {
 
     private static final String[] ERROR_MARKERS = {
             "ошибк", "http 4", "http 5", "подробности ответа", "сервер ответил", "не удалось",
-            "не подошла", "недоступн", "не подходят", "не совпал", "не закрываю"};
+            "не подошла", "недоступн", "не подходят", "не совпал", "не закрываю",
+            "error", "response details", "server answered", "could not", "not suitable",
+            "unavailable", "no longer valid", "does not match", "not closing", "was rejected"};
     private static final String[] WARNING_MARKERS = {
             "повтор", "ждём wi-fi", "лимитн", "приостановлен", "отменён", "отменено", "отклонил",
-            "нужно разрешить", "сброшена", "можно удалить вручную"};
+            "нужно разрешить", "можно удалить вручную",
+            "retry", "waiting for wi-fi", "metered", "paused", "cancelled", "rejected the piece",
+            "allow \"all files", "can be deleted manually"};
     private static final String[] SUCCESS_MARKERS = {
-            "файл скачан", "сохранён:", "ответ 200", "перекачан", "папка выбрана"};
+            "файл скачан", "сохранён:", "ответ 200", "перекачан", "папка выбрана",
+            "file downloaded", "saved:", "response 200", "downloaded, the server", "folder chosen"};
 
     /** White by default, red for errors, yellow for retries and waiting, green for success. */
     private CharSequence colorize(String text) {
@@ -470,7 +494,7 @@ public final class MainActivity extends Activity {
             return;
         }
         String text = store.status();
-        status.setText(text.isEmpty() ? "Первая проверка…" : text);
+        status.setText(text.isEmpty() ? getString(R.string.status_first_check) : text);
         int permille = store.progress();
         progress.setVisibility(permille >= 0 ? View.VISIBLE : View.GONE);
         if (permille >= 0) progress.setProgress(permille);

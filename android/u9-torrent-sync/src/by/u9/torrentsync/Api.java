@@ -53,7 +53,7 @@ final class Api {
                 if (read > 0) {
                     String text = new String(buffer, 0, read, StandardCharsets.UTF_8)
                             .replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
-                    if (!text.isEmpty()) detail.append("ответ: ").append(text);
+                    if (!text.isEmpty()) detail.append("body: ").append(text);
                 }
             } catch (IOException ignored) {
                 // The status code alone is still useful.

@@ -37,6 +37,7 @@ urlpatterns = [
     path('tools/torrent/jobs/<int:pk>/file/', view=media_views.torrent_file_download, name='torrent_file'),
     path('tools/torrent/device/ping/', view=torrent_device_views.device_ping, name='torrent_device_ping'),
     path('tools/torrent/device/jobs/', view=torrent_device_views.device_jobs, name='torrent_device_jobs'),
+    path('tools/torrent/device/jobs/<int:pk>/files/', view=torrent_device_views.device_job_files, name='torrent_device_job_files'),
     path('tools/torrent/device/jobs/<int:pk>/file/', view=torrent_device_views.device_file, name='torrent_device_file'),
     path('tools/torrent/device/jobs/<int:pk>/progress/', view=torrent_device_views.device_progress, name='torrent_device_progress'),
     path('tools/torrent/device/jobs/<int:pk>/done/', view=torrent_device_views.device_done, name='torrent_device_done'),

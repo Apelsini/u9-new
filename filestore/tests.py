@@ -601,6 +601,27 @@ class TorrentDeviceApiTests(FileStoreTestCase):
         self.assertEqual(self.customer.torrent_device.delivered_count, 1)
         self.assertEqual(self.customer.torrent_device.delivered_bytes, 8)
 
+    def test_device_can_list_jobs_without_files_and_page_through_them(self):
+        job = self.ready_job()
+        light = self.client.get(reverse('polls:torrent_device_jobs') + '?files=0', **self.auth()).json()
+        entry = light['jobs'][0]
+        self.assertNotIn('files', entry)
+        self.assertEqual(entry['file_count'], 2)
+        self.assertEqual(entry['total_bytes'], 8)
+
+        first = self.client.get(entry['files_url'] + '?offset=0&limit=1', **self.auth()).json()
+        second = self.client.get(entry['files_url'] + '?offset=1&limit=1', **self.auth()).json()
+        self.assertEqual(first['total'], 2)
+        self.assertEqual(len(first['files']), 1)
+        self.assertEqual(len(second['files']), 1)
+        self.assertNotEqual(first['files'][0]['path'], second['files'][0]['path'])
+        self.assertEqual(self.client.get(entry['files_url'] + '?offset=2', **self.auth()).json()['files'], [])
+        self.assertEqual(self.client.get(entry['files_url'] + '?offset=x', **self.auth()).status_code, 400)
+
+        full = self.client.get(reverse('polls:torrent_device_jobs'), **self.auth()).json()
+        self.assertEqual(len(full['jobs'][0]['files']), 2)
+        self.assertEqual(full['jobs'][0]['id'], job.pk)
+
     def test_active_device_holds_queue_until_finished_torrent_is_taken(self):
         from .models import TorrentDevice
         from .torrent_services import next_job
